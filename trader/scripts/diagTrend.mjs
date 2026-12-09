@@ -2,6 +2,8 @@
 // 使い方: node scripts/diagTrend.mjs [--split 2026-11-25] [--days 14] [--db ./data/trader.db]
 //   --split: この日時 (UTC) の前と後で比べる。既定は 2026-11-25 (11/23〜24 の改善: ミームの short_ema_trend の観測専用・
 //            建値ストップ・発注前の見積もりのコスト・trend_4h の追加・mid_trend_follow の観測専用 を入れた後)
+//            2026-12 の方針 (trend_4h だけ取引し、ほかの戦略は観測専用。既定の主要銘柄は SOL・JUP・cbBTC・WETH) の前後を
+//            比べるなら、その変更を入れて運転を始めた日を渡す (例 --split 2026-12-10)。既定の区切りは変えていない
 //   --days: 日ごとの表を出す日数 (既定 14)
 import { avg, day, fin, fx, loadPaperTrades, lpad as lp, makeOpt, openDb, pad, pct, pf, sum } from "./lib/diag.mjs";
 

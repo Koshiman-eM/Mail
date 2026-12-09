@@ -1,7 +1,7 @@
 /** 廃止した GMOコイン・FX・株式の古い設定と、live の発注先が無いときの CLI の挙動 (ネットに出ない) */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { configCompatWarnings, main } from "../src/cli";
-import { LIVE_CONFIRM_PHRASE, loadConfig } from "../src/appConfig";
+import { legacyDefaultWarnings, LIVE_CONFIRM_PHRASE, loadConfig, TRADER_DEFAULT_OBSERVE_ONLY } from "../src/appConfig";
 
 const io = () => {
   const out: string[] = [];
@@ -28,6 +28,27 @@ describe("CLI: 廃止した設定の互換", () => {
     expect(w).not.toContain("起動しません");
     // 今の設定だけなら警告なし
     expect(configCompatWarnings(loadConfig({ VENUES: "ccxt" }), { VENUES: "ccxt" })).toEqual([]);
+  });
+
+  it("status の注意: OBSERVE_ONLY_STRATEGIES・JUPITER_TOKENS が 2026-12 の前の既定 (以前の .env.example の値) のままなら知らせる", () => {
+    const env = { VENUES: "jupiter", OBSERVE_ONLY_STRATEGIES: "scalp_rebound,short_ema_trend:meme,mid_trend_follow", JUPITER_TOKENS: "SOL,JUP,cbBTC,WBTC,WETH,JTO,PYTH,RAY,BONK,WIF,POPCAT,MEW" };
+    const w = configCompatWarnings(loadConfig(env), env);
+    expect(w).toHaveLength(2);
+    expect(w[0]).toMatch(/^注意: \.env の OBSERVE_ONLY_STRATEGIES が以前の既定 .*のままです。.*\.env からこの行を消してください/);
+    expect(w[1]).toMatch(/^注意: \.env の JUPITER_TOKENS が以前の既定 .*SOL・JUP・cbBTC・WETH/);
+    // 並びと空白の違いは同じ値とみなす
+    expect(legacyDefaultWarnings({ OBSERVE_ONLY_STRATEGIES: " mid_trend_follow, scalp_rebound,short_ema_trend:meme" })).toHaveLength(1);
+    // さらに前の既定 (long_momentum を廃止する前の .env.example の値) も知らせる (その値を文言に出す)
+    const older = legacyDefaultWarnings({ OBSERVE_ONLY_STRATEGIES: "long_momentum, scalp_rebound,mid_trend_follow" });
+    expect(older).toHaveLength(1);
+    expect(older[0]).toContain("(scalp_rebound,mid_trend_follow,long_momentum)");
+    // JUPITER_TOKENS は大文字・小文字・並び・空白の違いを同じ値とみなす
+    expect(legacyDefaultWarnings({ JUPITER_TOKENS: "sol,jup,CBBTC,wbtc,weth,jto,pyth,ray,bonk,wif,popcat, mew" })).toHaveLength(1);
+    expect(legacyDefaultWarnings({ JUPITER_TOKENS: "MEW,Popcat,Wif,Bonk,Ray,Pyth,Jto,Weth,Wbtc,cbbtc,Jup,Sol" })).toHaveLength(1);
+    // 未設定・新しい既定・空文字・別の値なら出さない
+    for (const e of [{}, { OBSERVE_ONLY_STRATEGIES: TRADER_DEFAULT_OBSERVE_ONLY }, { OBSERVE_ONLY_STRATEGIES: "" }, { OBSERVE_ONLY_STRATEGIES: "scalp_rebound" }, { JUPITER_TOKENS: "SOL,JUP" }]) {
+      expect(legacyDefaultWarnings(e), JSON.stringify(e)).toEqual([]);
+    }
   });
 
   it("status の警告: live (二重ロックが揃った) ならエンジンが起動しない旨を出す", () => {

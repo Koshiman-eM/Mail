@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { loadConfig, removedEnvWarnings, type AppConfig } from "./appConfig";
+import { legacyDefaultWarnings, loadConfig, removedEnvWarnings, type AppConfig } from "./appConfig";
 import type { Instrument, MarketDataFeed, Store, TradeRecord } from "@trading/core/core/types";
 import { isLoopbackHost, startDashboard, type DashboardServer } from "@trading/core/dashboard/server";
 import {
@@ -35,7 +35,7 @@ import {
   assertLiveSupported, buildRuntime, effectiveVenues, isRemovedVenue, parseWatchlist, resolveDbPath, syntheticDbSwitchWarning, type Runtime,
 } from "./engine/setup";
 import { effectiveLimitTakeProfit, limitOrdersFromEnv } from "@trading/core/engine/limitOrders";
-import { formatSimulationReport, runSimulation } from "./simulation";
+import { formatSimulationReport, runSimulation, SIMULATION_OBSERVE_ONLY, simulationLoadConfig } from "./simulation";
 import { formatTempoLine, TempoController, tempoSeedTimestamps, tempoStatusView } from "@trading/core/engine/tempo";
 import { IntelService } from "@trading/core/intel/service";
 import { createDefaultSources } from "./intel/defaultSources";
@@ -307,7 +307,8 @@ export const HELP = `自己学習型の仮想通貨自動売買ツール
 
   run                         実時間で起動 (既定は paper)。ダッシュボードも起動します
   simulate [--days 3] [--hours N] [--seed 1] [--db memory] [--step 15]
-                              合成データ + 仮想時計で高速にペーパー運転 (ネット不要)
+                              合成データ + 仮想時計で高速にペーパー運転 (ネット不要)。OBSERVE_ONLY_STRATEGIES が未指定なら
+                              スキャルピング・短期の戦略も発注する (2026-12 の方針の前の既定。運用の既定は trend_4h だけ取引)
   backtest --strategy <ID|all> [--symbol SYM] [--days 30] [--source synthetic|ccxt|jupiter] [--token <mint|symbol>] [--seed 1]
                               バックテスト (ccxt は CCXT_EXCHANGE の履歴、jupiter は GeckoTerminal の足 (--token、既定 SOL)。
                               STRUCTURE_* の構造フィルター込み。jupiter は成行だけ・コストは代わりのスリッページ + ネットワーク手数料)
@@ -356,7 +357,9 @@ function modeLines(c: AppConfig): { out: string[]; warn: string[] } {
 
 /**
  * status 用: 廃止した取引先 (gmo / oanda / alpaca / dex)・資産クラス (fx / stock)・戦略の id・環境変数 (GMO_* など) が
- * .env に残っていれば知らせる (エンジンは起動時に同じ内容をログに警告して無視する)。live ならエンジンが起動しない旨も出す。
+ * .env に残っていれば知らせる (廃止した値はエンジンも起動時に警告して無視する)。
+ * OBSERVE_ONLY_STRATEGIES・JUPITER_TOKENS が 2026-12 より前の既定のままなら「注意」も出す。こちらは無視しない (書いてある以前の値がそのまま効く。
+ * run の起動時も同じ「注意」をログに出す。起動は止めない)。live ならエンジンが起動しない旨も出す。
  * rawEnv は .env の生の値 (廃止した環境変数は loadConfig が読まないので、こちらで調べる)
  */
 export function configCompatWarnings(c: AppConfig, rawEnv: Record<string, string | undefined> = process.env): string[] {
@@ -372,6 +375,7 @@ export function configCompatWarnings(c: AppConfig, rawEnv: Record<string, string
     warn.push(`警告: ${e instanceof Error ? e.message : String(e)} (このままではエンジンが起動しません)`);
   }
   for (const w of removedEnvWarnings(rawEnv)) warn.push(`警告: ${w}`);
+  for (const w of legacyDefaultWarnings(rawEnv)) warn.push(`注意: ${w}`);
   const ids = ALL_STRATEGIES.map((x) => x.id);
   for (const w of observeOnlyWarnings("OBSERVE_ONLY_STRATEGIES", c.env.OBSERVE_ONLY_STRATEGIES ?? [], ids)) warn.push(`警告: ${w}`);
   return warn;
@@ -537,6 +541,7 @@ async function cmdRun(io: Io): Promise<number> {
   }
   m.warn.forEach((l) => io.err(l));
   for (const w of removedEnvWarnings(process.env)) io.err(`警告: ${w}`);
+  for (const w of legacyDefaultWarnings(process.env)) io.err(`注意: ${w}`);
   const synDb = syntheticDbSwitchWarning(config, process.env);
   if (synDb) io.err(`警告: ${synDb}`);
   io.out(venuesLine(config));
@@ -649,6 +654,13 @@ async function cmdSimulate(flags: ParsedArgs["flags"], io: Io): Promise<number> 
   const a = parseSimulateArgs(flags);
   const label = a.days > 0 ? `${a.days} 日${a.hours ? ` + ${a.hours} 時間` : ""}` : `${a.hours} 時間`;
   io.out(`シミュレーション開始: ${label} / 刻み ${a.stepMs / 1000} 秒 / シード ${a.seed} / DB ${a.db}`);
+  // simulate は OBSERVE_ONLY_STRATEGIES が未指定なら 2026-12 の方針の前の既定 (スキャルピング・短期も発注する) で動かす
+  const observe = formatObserveOnly(parseObserveOnly(simulationLoadConfig(process.env).env.OBSERVE_ONLY_STRATEGIES ?? []));
+  io.out(
+    process.env.OBSERVE_ONLY_STRATEGIES === undefined
+      ? `${observe} (simulate の既定 = 2026-12 の方針の前の ${SIMULATION_OBSERVE_ONLY}。運用の既定は trend_4h 以外すべて観測専用)`
+      : observe,
+  );
   const { report } = await runSimulation({
     days: a.days,
     hours: a.hours,

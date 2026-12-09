@@ -51,8 +51,13 @@ export const MAJOR_TOKENS: readonly KnownToken[] = [
 /** 監視しない主要銘柄 (クオート・ステーブル) の symbol */
 export const NON_TRADED_MAJOR_SYMBOLS: readonly string[] = ["USDC", "USDT"];
 
-/** 既定で監視する主要銘柄 (crypto) の symbol (JUPITER_TOKENS の既定。登録順) */
-export const DEFAULT_MAJOR_WATCH_SYMBOLS: readonly string[] = MAJOR_TOKENS.map((t) => t.symbol).filter((s) => !NON_TRADED_MAJOR_SYMBOLS.includes(s));
+/**
+ * 既定で監視する主要銘柄 (crypto) の symbol (JUPITER_TOKENS の既定)。2026-12 から SOL・JUP・cbBTC・WETH だけ:
+ * - WBTC は外した (cbBTC と同じ BTC の値動きで、両方持つと BTC に二重に賭けることになる)
+ * - JTO・PYTH・RAY は外した (trend_4h の実データの検証 (1000 日) で JTO −19.4R・PYTH −3.0R・RAY +7.2R と儲からず、mint も未照合)
+ * 外した銘柄も MAJOR_TOKENS には残す (crypto の分類・別名・なりすましの判定は同じ。JUPITER_TOKENS に書けば監視できる)
+ */
+export const DEFAULT_MAJOR_WATCH_SYMBOLS: readonly string[] = ["SOL", "JUP", "cbBTC", "WETH"];
 
 /** symbol の比較用の正規化 (先頭の "$" を除き、大文字にする。WIF は "$WIF" で登録されている) */
 export function normalizeTokenSymbol(s: string): string {

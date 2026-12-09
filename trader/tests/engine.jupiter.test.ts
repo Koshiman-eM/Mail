@@ -11,6 +11,7 @@ import { JupiterClient } from "../src/market/jupiter/client";
 import { GeckoTerminalClient } from "../src/market/jupiter/gecko";
 import { MemoryStore } from "@trading/core/storage/memory";
 import { ALL_STRATEGIES } from "@trading/core/strategies/registry";
+import { LEGACY_OBSERVE_ONLY } from "./helpers/legacyStrategies";
 import { BONK, createJupiterMock, MEMEA, SOL, type MockToken } from "./helpers/jupiterMock";
 
 const MIN = 60_000;
@@ -64,7 +65,8 @@ function skipCounts(store: MemoryStore): Record<string, number> {
 describe("エンジン統合: Jupiter (モックの API・仮想時計)", () => {
   it("既定の VENUES は jupiter。数時間の paper: 成行のスワップで約定・空売りなし・ミームの流動性はトークン情報・実行中の自動探索・USD/JPY は日次のレート", async () => {
     const strategies = [...ALL_STRATEGIES, fixed("t_long", ["crypto", "meme"], "long"), fixed("t_short", ["crypto"], "short")];
-    const { rt, clock, store } = await jupiterRuntime({ bonkLiquidity: 100_000, strategies });
+    // 登録戦略も Jupiter の銘柄で発注させる (trader の既定では trend_4h 以外は観測専用なので、以前の既定を明示する)
+    const { rt, clock, store } = await jupiterRuntime({ bonkLiquidity: 100_000, strategies, env: { OBSERVE_ONLY_STRATEGIES: LEGACY_OBSERVE_ONLY } });
     expect(loadConfig({}).env.VENUES).toBe("jupiter");
     expect(rt.venues).toEqual(["jupiter"]);
     expect(rt.instruments.map((i) => [i.symbol, i.assetClass, i.venue])).toEqual([["SOL/USDC", "crypto", "jupiter"], ["BONK/USDC", "meme", "jupiter"]]);

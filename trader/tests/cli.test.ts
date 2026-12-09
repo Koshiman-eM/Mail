@@ -95,6 +95,9 @@ describe("simulate コマンド", () => {
     expect(code).toBe(0);
     const text = a.out.join("\n");
     expect(text).toContain("シミュレーション結果");
+    // OBSERVE_ONLY_STRATEGIES が未指定なら simulate は以前の既定 (スキャルピング・短期も発注する) で動かし、その旨を出す
+    expect(process.env.OBSERVE_ONLY_STRATEGIES).toBeUndefined();
+    expect(text).toContain("観測専用 (OBSERVE_ONLY_STRATEGIES): scalp_rebound (全クラス), mid_trend_follow (全クラス), short_ema_trend (meme のみ) (simulate の既定");
     expect(text).toContain("戦略別の成績");
     expect(text).toContain("学習の動き");
     expect(text).toContain("損益要因の集計");

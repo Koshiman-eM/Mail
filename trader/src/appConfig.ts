@@ -39,9 +39,11 @@ const TRADER_SHAPE = {
   /**
    * 固定の監視銘柄 (カンマ区切り。mint のアドレスか symbol。symbol は tokens/v2/search で mint を引く)。
    * 主要銘柄 (SOL・JUP・cbBTC・WBTC・WETH・JTO・PYTH・RAY。src/market/jupiter/discovery.ts の MAJOR_TOKENS) は資産クラス crypto、
-   * それ以外は meme。既定 SOL,JUP,cbBTC,WBTC,WETH,JTO,PYTH,RAY,BONK,WIF,POPCAT,MEW (src/engine/jupiterWatch.ts の DEFAULT_JUPITER_TOKENS と同じ)
+   * それ以外は meme。既定 SOL,JUP,cbBTC,WETH,BONK,WIF,POPCAT,MEW (src/engine/jupiterWatch.ts の DEFAULT_JUPITER_TOKENS と同じ)。
+   * 2026-12 に WBTC (cbBTC と同じ BTC)・JTO・PYTH・RAY (trend_4h が儲からなかった・mint が未照合) を既定から外した (書けば監視する)。
+   * 外した銘柄の保有中の建玉は再起動後も管理・決済を続ける (src/engine/jupiterWatch.ts の restore)
    */
-  JUPITER_TOKENS: str("SOL,JUP,cbBTC,WBTC,WETH,JTO,PYTH,RAY,BONK,WIF,POPCAT,MEW"),
+  JUPITER_TOKENS: str("SOL,JUP,cbBTC,WETH,BONK,WIF,POPCAT,MEW"),
   /** ミームコインの自動探索 (toptrending / toporganicscore の 1h → 選別 → 監視銘柄に期限つきで追加。既定 true) */
   JUPITER_DISCOVERY: bool("JUPITER_DISCOVERY", true),
   /** 自動探索の間隔 (分、5〜1440、既定 20) */
@@ -72,7 +74,35 @@ const TRADER_SHAPE = {
   CRYPTOPANIC_TOKEN: str(),
 };
 
-const definition = defineAppConfig({ assetClasses: ["crypto", "meme"], shape: TRADER_SHAPE });
+/**
+ * trader の観測専用 (OBSERVE_ONLY_STRATEGIES) の既定: trend_4h 以外の全戦略 (2026-12。新規エントリーは trend_4h だけ)。
+ * 根拠は CLAUDE.md の「現在の方針 (2026-12)」: 実データ (OKX の足・Jupiter のコスト・BTC/ETH/SOL/JUP・180 日) で
+ * 1m〜1h の戦略はどの決済規則でも負け (例 short_ema_trend −245.6R・PF 0.57)、trend_4h だけが勝った (+28.4R・PF 1.64。1000 日でも +42.1R)。
+ * 観測専用でも仮想トレードは記録し続ける (学習データは貯まり続け、仮想トレードの成績が良ければ戻せる)。
+ * 戦略を足したら必ずここに入れるか外すかを決める (試験が登録戦略 − trend_4h との一致を確かめる。新しく使う戦略は観測専用から始める)。
+ * コアの既定 (DEFAULT_OBSERVE_ONLY_STRATEGIES) は FX・株式のボットと共有なので変えない (この根拠は Jupiter の暗号資産に固有)。
+ * .env で OBSERVE_ONLY_STRATEGIES を書けばその値 (空文字を明示すれば観測専用なし)
+ */
+export const TRADER_DEFAULT_OBSERVE_ONLY = [
+  "scalp_obi",
+  "scalp_vwap_revert",
+  "scalp_momentum_burst",
+  "scalp_micro",
+  "scalp_rebound",
+  "scalp_pullback",
+  "pullback_5m",
+  "pullback_15m",
+  "short_ema_trend",
+  "short_rsi_revert",
+  "short_breakout",
+  "mid_trend_follow",
+].join(",");
+
+const definition = defineAppConfig({
+  assetClasses: ["crypto", "meme"],
+  shape: TRADER_SHAPE,
+  defaults: { OBSERVE_ONLY_STRATEGIES: TRADER_DEFAULT_OBSERVE_ONLY },
+});
 
 /** trader が使う資産クラス (crypto・meme) */
 export const TRADER_ASSET_CLASSES = definition.assetClasses;
@@ -99,4 +129,42 @@ export function removedEnvWarnings(source: Record<string, string | undefined>): 
     .filter((k) => REMOVED_ENV_PREFIXES.some((p) => k.startsWith(p)) || REMOVED_ENV_KEYS.includes(k))
     .sort();
   return keys.length ? [`.env の ${keys.join(", ")} は廃止した設定のため読みません (GMOコイン・FX・株式は廃止。.env から外してください)`] : [];
+}
+
+/**
+ * 2026-12 の方針の前の既定 (以前の .env.example の値)。.env にこの値のまま残っていれば知らせる (legacyDefaultWarnings)。
+ * OBSERVE_ONLY_STRATEGIES は 2 世代: 直前の既定と、それより前の既定 (long_momentum を廃止する前。long_momentum は起動時に警告して無視する)
+ */
+const LEGACY_OBSERVE_ONLY_DEFAULTS: readonly string[] = [
+  "scalp_rebound,short_ema_trend:meme,mid_trend_follow",
+  "scalp_rebound,mid_trend_follow,long_momentum",
+];
+const LEGACY_JUPITER_TOKENS_DEFAULT = "SOL,JUP,cbBTC,WBTC,WETH,JTO,PYTH,RAY,BONK,WIF,POPCAT,MEW";
+const listKey = (v: string, caseInsensitive = false) =>
+  [...new Set(v.split(",").map((x) => (caseInsensitive ? x.trim().toUpperCase() : x.trim())).filter(Boolean))].sort().join(",");
+
+/**
+ * .env の OBSERVE_ONLY_STRATEGIES・JUPITER_TOKENS が以前の既定 (以前の .env.example の値) のままなら知らせる (値は既定なので表示してよい)。
+ * 書いてあれば .env の値が優先されるため、新しい既定 (trend_4h だけ取引・主要銘柄は SOL・JUP・cbBTC・WETH) にならない。
+ * 一覧の順序・重複・前後の空白は無視し、JUPITER_TOKENS は大文字・小文字も無視して比べる (symbol の解決が大文字・小文字を区別しないため)。
+ * status と run の起動時に出す (起動は止めない。意図して残すならそのままでよい)
+ */
+export function legacyDefaultWarnings(source: Record<string, string | undefined>): string[] {
+  const out: string[] = [];
+  const v = (k: string) => source[k];
+  const oo = v("OBSERVE_ONLY_STRATEGIES");
+  const legacyOo = oo !== undefined ? LEGACY_OBSERVE_ONLY_DEFAULTS.find((d) => listKey(oo) === listKey(d)) : undefined;
+  if (legacyOo !== undefined) {
+    out.push(
+      `.env の OBSERVE_ONLY_STRATEGIES が以前の既定 (${legacyOo}) のままです。` +
+        "このままではスキャルピング・短期の戦略も発注します。2026-12 からの既定 (trend_4h だけ取引し、ほかは観測専用) にするなら .env からこの行を消してください",
+    );
+  }
+  if (v("JUPITER_TOKENS") !== undefined && listKey(v("JUPITER_TOKENS")!, true) === listKey(LEGACY_JUPITER_TOKENS_DEFAULT, true)) {
+    out.push(
+      ".env の JUPITER_TOKENS が以前の既定 (WBTC・JTO・PYTH・RAY を含む) のままです。" +
+        "2026-12 からの既定 (主要銘柄は SOL・JUP・cbBTC・WETH) にするなら .env からこの行を消してください",
+    );
+  }
+  return out;
 }

@@ -12,6 +12,8 @@
  * - 自動追加した銘柄が後で選別に落ちたら (監査の変化・流動性の低下・なりすまし)、新規エントリーを止める (feed.setEntryBlock)。
  *   保有中の建玉は通常どおり管理・決済する。再び合格すれば止めるのをやめる。監査ログ `jupiter.watch_screen_failed` / `jupiter.watch_screen_ok`。
  * - 起動時は kv の一覧から期限内の自動追加の銘柄 (と、期限切れでも保有中の銘柄) を戻す。
+ * - 固定の一覧 (JUPITER_TOKENS) から外した保有中の銘柄は、建玉の管理・決済を続けるために監視に残すが、新規エントリーは止める
+ *   (screenBlock の code `dropped_fixed`。選別のやり直しでは解除せず、探索で外れるまで止める。JUPITER_TOKENS に戻せば止めない)。
  */
 import { redactedErrMsg } from "@trading/core/core/http";
 import type { Logger } from "@trading/core/core/logger";
@@ -51,7 +53,8 @@ const KNOWN_DECIMALS: Readonly<Record<string, number>> = {
 };
 
 /**
- * JUPITER_TOKENS の既定: 主要銘柄 (crypto: SOL・JUP・cbBTC・WBTC・WETH・JTO・PYTH・RAY) と既定のミームコイン (meme)。
+ * JUPITER_TOKENS の既定: 主要銘柄 (crypto: SOL・JUP・cbBTC・WETH。2026-12 に WBTC・JTO・PYTH・RAY を外した) と
+ * 既定のミームコイン (meme: BONK・WIF・POPCAT・MEW。戦略は crypto だけの trend_4h 以外は観測専用なので、いまは観測だけ)。
  * src/appConfig.ts の既定と同じ値 (試験で一致を確かめる)
  */
 export const DEFAULT_JUPITER_TOKENS = [...DEFAULT_MAJOR_WATCH_SYMBOLS, ...DEFAULT_MEME_TOKENS.map((t) => t.symbol)].join(",");
@@ -130,6 +133,16 @@ export function formatJupiterSettings(s: JupiterSettings): string[] {
 const assetClassOf = (mint: string): AssetClass => (MAJOR_MINTS.has(mint) ? "crypto" : "meme");
 
 /**
+ * 固定の一覧 (JUPITER_TOKENS) から外した保有中の銘柄の新規エントリーの停止 (screenBlock の code)。
+ * 選別のやり直しでは解除しない (探索で外れるまで、または JUPITER_TOKENS に戻すまで止め続ける。建玉の管理・決済は続ける)
+ */
+export const DROPPED_FIXED_CODE = "dropped_fixed";
+const droppedFixedBlock = (): { codes: string[]; reason: string } => ({
+  codes: [DROPPED_FIXED_CODE],
+  reason: "固定の一覧 (JUPITER_TOKENS) から外した銘柄のため新規エントリーしません (保有中の建玉の管理・決済は続けます)",
+});
+
+/**
  * JUPITER_TOKENS を mint の一覧に解決する (symbol は既定の一覧 → tokens/v2/search。見つからなければ警告して外す)。
  * decimals・流動性も tokens/v2/search から (失敗したら既定の銘柄だけ KNOWN_DECIMALS)
  */
@@ -194,9 +207,17 @@ export async function resolveFixedTokens(client: JupiterClient, items: readonly 
  * - decimals: 再起動で銘柄定義を作り直すため
  * - instSymbol: 使った統一シンボル (`X/USDC` か、重なったときの `X-<mint 先頭 4 文字>/USDC`)。再起動で同じシンボルを使う
  *   (保有中の建玉のシンボル → mint の対応を変えない)
- * - screenBlock: 最後の選別で落ちた (新規エントリーを止めている) なら理由の種類と文言。再起動後も止め続ける
+ * - screenBlock: 最後の選別で落ちた (新規エントリーを止めている) なら理由の種類と文言。再起動後も止め続ける。
+ *   固定の一覧から外した保有中の銘柄は code `dropped_fixed` (選別のやり直しでは解除しない)
+ * - assetClass: 固定の一覧から外れた保有中の銘柄 (例 2026-12 に既定から外した JTO) と、スナップショットから戻した銘柄の資産クラス。
+ *   再起動で同じ資産クラスに戻す (無い自動追加の銘柄は従来どおり meme)
  */
-export type StoredWatchEntry = WatchEntry & { decimals?: number; instSymbol?: string; screenBlock?: { codes: string[]; reason: string } };
+export type StoredWatchEntry = WatchEntry & {
+  decimals?: number;
+  instSymbol?: string;
+  screenBlock?: { codes: string[]; reason: string };
+  assetClass?: AssetClass;
+};
 
 export interface PersistedWatch {
   updatedAt: number;
@@ -265,7 +286,11 @@ export class JupiterWatchManager {
    *   シンボルが重なる銘柄 (同じ symbol の別の mint) があっても、保有中の建玉のシンボル → mint の対応は再起動で変わらない。
    * - 次に固定の銘柄、最後に期限内の自動追加の銘柄 (どちらも前回のシンボルが空いていればそれ)。
    * - 最後の選別で落ちていた銘柄 (screenBlock) は新規エントリーを止めたまま戻す。
-   * extraKeep は保有中だが一覧に無い銘柄 (paper のスナップショットの銘柄定義から mint・decimals・symbol が分かったもの)
+   * extraKeep は保有中だが一覧に無い銘柄 (paper のスナップショットの銘柄定義から mint・decimals・symbol が分かったもの)。
+   * 前回は固定の銘柄で、今回の固定の一覧 (JUPITER_TOKENS) から外れた保有中の銘柄 (例 2026-12 に既定から外した WBTC・JTO・PYTH・RAY) は、
+   * 前回の資産クラス (主要銘柄なら crypto) とシンボルのまま加え、期限切れの自動追加の銘柄として一覧に残す
+   * (建玉の管理・決済は続け、決済した後の最初の探索で外す。新規エントリーは screenBlock の `dropped_fixed` で止め、
+   * 外すまで (探索が無効なら再起動まで) 止め続ける。JUPITER_TOKENS に戻せば通常の固定の銘柄に戻り、止めない)
    */
   restore(extraKeep: readonly (JupiterTokenSpec & { instSymbol: string })[] = []): Instrument[] {
     const now = this.d.now();
@@ -275,9 +300,12 @@ export class JupiterWatchManager {
     const savedBy = new Map(saved.map((e) => [e.mint, e]));
     const keepSyms = new Set(this.d.keepSymbols());
     const fixedBy = new Map(this.d.fixed.map((f) => [f.mint, f]));
+    // 保存した資産クラス → 主要銘柄の分類 (resolveFixedTokens と同じ。主要銘柄は crypto、それ以外は meme)。
+    // assetClass の無い古い自動追加の項目でも主要銘柄は crypto に戻す (自動追加のミームは従来どおり meme)
+    const classOf = (e: StoredWatchEntry): AssetClass => e.assetClass ?? assetClassOf(e.mint);
     const specOf = (e: StoredWatchEntry): JupiterTokenSpec | undefined =>
       fixedBy.get(e.mint) ??
-      (typeof e.decimals === "number" && e.symbol ? { mint: e.mint, symbol: e.symbol, decimals: e.decimals, assetClass: "meme", source: "discovered" } : undefined);
+      (typeof e.decimals === "number" && e.symbol ? { mint: e.mint, symbol: e.symbol, decimals: e.decimals, assetClass: classOf(e), source: "discovered" } : undefined);
     const added = new Set<string>();
     const add = (spec: JupiterTokenSpec, forced: string | undefined) => {
       if (added.has(spec.mint)) return;
@@ -302,9 +330,27 @@ export class JupiterWatchManager {
       add(spec, e.instSymbol);
       restored.push({ ...e });
     }
+    // 前回は固定の銘柄で、固定の一覧から外れた保有中の銘柄 (1. で加えたもの): 期限切れの自動追加の銘柄として一覧に残す
+    // (探索の keepMints で保有中は外さず、決済した後の探索で外す。資産クラスは保存して再起動でも変えない)。
+    // 新規エントリーは dropped_fixed で止める (下の screenBlock の適用で feed.setEntryBlock)
+    for (const e of saved) {
+      if (e.source !== "fixed" || fixedBy.has(e.mint) || !added.has(e.mint) || restored.some((r) => r.mint === e.mint)) continue;
+      const inst = feed.instrumentOf(e.mint);
+      restored.push({
+        mint: e.mint, ...(e.symbol ? { symbol: e.symbol } : {}), source: "discovered", decimals: e.decimals,
+        ...(e.instSymbol ? { instSymbol: e.instSymbol } : {}), assetClass: inst?.assetClass ?? classOf(e),
+        lastSeenAt: now, addedAt: now, expiresAt: now, screenBlock: droppedFixedBlock(),
+      });
+    }
     for (const k of extraKeep) {
       if (fixedBy.has(k.mint) || restored.some((e) => e.mint === k.mint) || !added.has(k.mint)) continue;
-      restored.push({ mint: k.mint, symbol: k.symbol, source: "discovered", decimals: k.decimals, lastSeenAt: now, addedAt: now, expiresAt: now });
+      const inst = feed.instrumentOf(k.mint);
+      // 主要銘柄で固定の一覧に無い = 固定の一覧から外した銘柄: 新規エントリーを止める (建玉の管理・決済は続ける)
+      restored.push({
+        mint: k.mint, symbol: k.symbol, source: "discovered", decimals: k.decimals, assetClass: inst?.assetClass ?? k.assetClass,
+        lastSeenAt: now, addedAt: now, expiresAt: now,
+        ...(MAJOR_MINTS.has(k.mint) ? { screenBlock: droppedFixedBlock() } : {}),
+      });
     }
     for (const e of restored) {
       // 主要銘柄の名前を名乗る別のトークン (なりすまし) は、前回の選別の結果によらず新規エントリーを止める (建玉は管理を続ける)
@@ -390,6 +436,11 @@ export class JupiterWatchManager {
     const screenFailed: string[] = [];
     for (const e of this.entries) {
       if (e.source !== "discovered") continue;
+      // 固定の一覧から外した銘柄の停止は選別し直さず、解除しない (探索で外れるまで止め続ける)
+      if (e.screenBlock?.codes.includes(DROPPED_FIXED_CODE)) {
+        feed.setEntryBlock(e.mint, e.screenBlock.reason);
+        continue;
+      }
       const inst = feed.instrumentOf(e.mint);
       const tok = infoBy.get(e.mint) ?? feed.tokenInfo(e.mint);
       // 主要銘柄の名前を名乗る別のトークン (なりすまし) は、トークン情報が無くても保存した symbol で判定する

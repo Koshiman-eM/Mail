@@ -1,6 +1,7 @@
 /** エンジン統合: 観測専用の戦略 (OBSERVE_ONLY_STRATEGIES) は発注せず、仮想トレード (observe_only) だけを記録する (合成データ、オフライン) */
 import { describe, expect, it } from "vitest";
-import { loadConfig } from "../src/appConfig";
+import { loadConfig, TRADER_DEFAULT_OBSERVE_ONLY } from "../src/appConfig";
+import { LEGACY_OBSERVE_ONLY } from "./helpers/legacyStrategies";
 import { createLogger } from "@trading/core/core/logger";
 import type { Clock, RegimeLabel, Signal, Strategy, StrategyContext } from "@trading/core/core/types";
 import { buildRuntime } from "../src/engine/setup";
@@ -87,21 +88,34 @@ describe("エンジン: 観測専用の戦略", () => {
     expect(await run(START, START + 3 * MIN)).toBeGreaterThanOrEqual(1);
   });
 
-  it("既定 (未設定) では scalp_rebound と mid_trend_follow が観測専用 (short_ema_trend は meme だけ)", async () => {
-    const { rt, run } = await setup([buyer("scalp_rebound")], {});
+  it("既定 (未設定) では trend_4h 以外の登録戦略がすべて観測専用 (2026-12 の方針)。trend_4h は発注する", async () => {
+    for (const id of TRADER_DEFAULT_OBSERVE_ONLY.split(",")) {
+      const { rt, run } = await setup([buyer(id)], {});
+      expect(await run(START, START + 3 * MIN), id).toBe(0);
+      const open = rt.engine.shadow!.list();
+      expect(open, id).toHaveLength(1);
+      expect(open[0].reason, id).toBe("observe_only");
+    }
+    // 観測専用でない戦略は通常どおり発注する (trend_4h。廃止した中長期の戦略の id も既定では特別扱いしない)
+    for (const id of ["trend_4h", "long_momentum"]) {
+      const { run: r } = await setup([buyer(id)], {});
+      expect(await r(START, START + 3 * MIN), id).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("以前の既定 (LEGACY_OBSERVE_ONLY) を明示すれば scalp_rebound と mid_trend_follow だけ観測専用 (short_ema_trend は meme だけ)", async () => {
+    const { rt, run } = await setup([buyer("scalp_rebound")], { OBSERVE_ONLY_STRATEGIES: LEGACY_OBSERVE_ONLY });
     expect(await run(START, START + 3 * MIN)).toBe(0);
     const open = rt.engine.shadow!.list();
     expect(open).toHaveLength(1);
     expect(open[0].reason).toBe("observe_only");
-    // 戻した mid_trend_follow は既定で観測専用 (実データの検証で負けたため)
     {
-      const { rt: rm, run: r } = await setup([buyer("mid_trend_follow")], {});
+      const { rt: rm, run: r } = await setup([buyer("mid_trend_follow")], { OBSERVE_ONLY_STRATEGIES: LEGACY_OBSERVE_ONLY });
       expect(await r(START, START + 3 * MIN)).toBe(0);
       expect(rm.engine.shadow!.list()[0]?.reason).toBe("observe_only");
     }
-    // 観測専用でない戦略は通常どおり発注する (廃止した中長期の戦略の id も既定では特別扱いしない)
     for (const id of ["short_ema_trend", "long_momentum"]) {
-      const { run: r } = await setup([buyer(id)], {});
+      const { run: r } = await setup([buyer(id)], { OBSERVE_ONLY_STRATEGIES: LEGACY_OBSERVE_ONLY });
       expect(await r(START, START + 3 * MIN), id).toBeGreaterThanOrEqual(1);
     }
   });
@@ -216,8 +230,8 @@ describe("エンジン: 資産クラスごとの観測専用 (<id>:<資産クラ
     expect(observed(rt, store)).not.toContain("BTC/USDT");
   });
 
-  it("既定 (未設定) でも short_ema_trend は meme だけ観測専用", async () => {
-    const { rt, store, run } = await setup([anyBuyer("short_ema_trend")], WATCH);
+  it("以前の既定 (LEGACY_OBSERVE_ONLY) でも short_ema_trend は meme だけ観測専用", async () => {
+    const { rt, store, run } = await setup([anyBuyer("short_ema_trend")], { ...WATCH, OBSERVE_ONLY_STRATEGIES: LEGACY_OBSERVE_ONLY });
     await run(START, START + 3 * MIN);
     expect(entered(store)).toContain("BTC/USDT");
     expect(observed(rt, store)).toEqual(["PEPE/USDT"]);
@@ -230,7 +244,14 @@ describe("エンジン: 資産クラスごとの観測専用 (<id>:<資産クラ
     expect(new Set(observed(rt, store))).toEqual(new Set(["BTC/USDT", "PEPE/USDT"]));
   });
 
-  it("空文字を明示すれば既定の short_ema_trend:meme も無効 (meme でも observe_only にしない)", async () => {
+  it("既定 (未設定) では short_ema_trend は crypto・meme とも観測専用", async () => {
+    const { rt, store, run } = await setup([anyBuyer("short_ema_trend")], WATCH);
+    await run(START, START + 3 * MIN);
+    expect(entered(store)).toEqual([]);
+    expect(new Set(observed(rt, store))).toEqual(new Set(["BTC/USDT", "PEPE/USDT"]));
+  });
+
+  it("空文字を明示すれば既定の観測専用も無効 (meme でも observe_only にしない)", async () => {
     const { rt, store, run } = await setup([anyBuyer("short_ema_trend")], { ...WATCH, OBSERVE_ONLY_STRATEGIES: "" });
     await run(START, START + 3 * MIN);
     expect(observed(rt, store)).toEqual([]);

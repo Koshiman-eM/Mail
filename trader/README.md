@@ -1,8 +1,8 @@
 # 自己学習型の仮想通貨自動売買ツール
 
-仮想通貨 (暗号資産) を自律的に売買するツールです。Solana のトークン・ミームコインを DEX アグリゲーター Jupiter で売買するボット (現物だけ。空売り・レバレッジなし) です。戦略はスキャルピング・短期売買と、4 時間足の中期のトレンドフォロー 2 種 (`trend_4h`・戻した `mid_trend_follow`) です (長期・ミームコイン専用の戦略は廃止しました)。
+仮想通貨 (暗号資産) を自律的に売買するツールです。Solana のトークン・ミームコインを DEX アグリゲーター Jupiter で売買するボット (現物だけ。空売り・レバレッジなし) です。戦略はスキャルピング・短期売買と、4 時間足の中期のトレンドフォロー 2 種 (`trend_4h`・戻した `mid_trend_follow`) です (長期・ミームコイン専用の戦略は廃止しました)。**2026-12 から、実際に売買するのは `trend_4h` だけで、ほかの戦略は観測専用 (記録だけ) です** (下の「いまの方針」)。
 
-- **既定の取引先は Jupiter (`VENUES=jupiter`) で、paper (仮想売買) です。** SOL・JUP と、固定のミームコイン (BONK・WIF・POPCAT・MEW) に加え、自動探索で見つけたミームコインを期限つきで監視します (「Jupiter (Solana)」の節)。
+- **既定の取引先は Jupiter (`VENUES=jupiter`) で、paper (仮想売買) です。** SOL・JUP・cbBTC (ビットコイン)・WETH (イーサリアム) と、固定のミームコイン (BONK・WIF・POPCAT・MEW) に加え、自動探索で見つけたミームコインを期限つきで監視します (「Jupiter (Solana)」の節)。
 - **いまは live の発注先がありません。** `TRADING_MODE=live` にすると起動しません (「live の発注先は未対応です (Jupiter の実弾は次の段階で実装予定)」)。GMOコイン・FX・株式は廃止しました。
 - 合成データ (`synthetic`) と ccxt (`CCXT_EXCHANGE`、既定 bitbank) も paper・バックテスト用に使えます。
 
@@ -13,6 +13,42 @@
 > - 利益は保証されません。スキャルピングは手数料とスプレッドの影響が非常に大きく、多くの戦略はコスト負けします。
 > - 実弾で運用する前に、必ず実データでバックテストとペーパー運用を十分に行ってください。少額から始めてください。
 > - 自分の資金を自分で運用する用途を想定しています。他人の資金を運用したり、売買シグナルを有償で提供したりする場合は、金融商品取引法上の登録 (投資運用業・投資助言業など) が必要になることがあります。
+
+## いまの方針 (2026-12)
+
+- **実際に売買するのは 4 時間足のトレンドフォロー `trend_4h` だけです。** 銘柄は SOL・JUP・cbBTC (ビットコイン)・WETH (イーサリアム) の 4 つです。
+- **ほかの戦略 (1 分足〜1 時間足のスキャルピング・短期の 11 種類と `mid_trend_follow`) は「観測専用」です。** 実際には売買せず、「売買していたらどうなったか」(仮想トレード) を記録し続けます。学習データは貯まり続けるので、成績が良くなれば戻せます。
+- 決済のやり方 (損切り・建値ストップ・転換で決済など) は変えていません。高値追従ストップ (`TRAIL_STOP_R`) は 0 (使わない) のままです。
+- **売買の回数はかなり少なくなります。** 過去データでは 1 銘柄 1 日あたり約 0.08 回 (309 回 ÷ 1000 日 ÷ 4 銘柄) の新規で、4 銘柄で週に 2 回くらいです。1 回の保有は数日です。何日も取引が無くても異常ではありません。
+
+### 理由 (実際の相場の過去データでの検証)
+
+OKX の足、Jupiter で売買したときの手数料・価格のずれ込み (`--cost-model jupiter`)、BTC・ETH・SOL・JUP、2026-12-02 までの期間、最大保有 240 分 (`MAX_HOLD_MINUTES=240`)、損切りなどを判定する足は運用と同じく主な時間足の 1 つ下、で比べました。R は「損切りまでの損失」を 1 とした損益、PF は「勝ちの合計 ÷ 負けの合計」(1 より大きければプラス) です。
+
+| 戦略 | 期間 | 取引数 | 合計 R | PF |
+|---|---|---|---|---|
+| short_ema_trend | 180 日 | 1,091 | −245.6R | 0.57 |
+| short_rsi_revert | 180 日 | 246 | −37.1R | 0.78 |
+| short_breakout | 180 日 | 182 | −18.2R | 0.74 |
+| pullback_15m | 180 日 | 62 | −0.1R | 0.99 |
+| pullback_5m | 180 日 | 22 | −3.9R | 0.40 |
+| scalp_momentum_burst | 30 日 | 92 | −49.9R | 0.54 |
+| scalp_vwap_revert / scalp_pullback / scalp_micro | 30 日 | 0 | – | – |
+| mid_trend_follow (binance、約 1000 日) | | 102 | −30.6R | 0.39 |
+| **trend_4h** | 180 日 | 54 | **+28.4R** | 1.64 |
+| **trend_4h** | 1000 日 | 309 | **+42.1R** | 1.20 |
+| trend_4h (binance の SOL・BTC・ETH・JUP、約 1000 日) | | 315 | +38.4R | 1.16 |
+| trend_4h の JTO / PYTH / RAY | 1000 日 | 80 / 72 / 84 | −19.4R / −3.0R / +7.2R | 0.53 / 0.90 / 1.16 |
+
+決済のやり方を変えても、1 分足〜1 時間足の戦略は勝てませんでした (同じ 180 日、short_ema_trend・short_rsi_revert・pullback_15m・short_breakout の合計): いまの規則 −301R、高値追従ストップ 1R (転換で決済なし) −310R、高値追従ストップ 1R (転換で決済あり) −319R、高値追従ストップ 0.75R −314R、転換で決済なし −280R、高値追従ストップ 2R (建値ストップなし) −287R。入り方そのものが、手数料を払った後では儲からないということです。そのため決済の規則は変えず、短い時間足の戦略の売買を止めました。
+既定の監視銘柄から WBTC (cbBTC と同じビットコインなので二重になる) と JTO・PYTH・RAY (上の表のとおり儲からず、トークンの照合も済んでいない) を外しました。
+
+### 観測専用の戦略を戻すには
+
+`.env.local` の `OBSERVE_ONLY_STRATEGIES` に「観測専用にする戦略」を書きます (書けば既定より優先されます)。既定の一覧からその戦略 ID を除いた値を書きます (例は `.env.example`)。空にすると全戦略が売買します。
+戻す目安: 仮想トレードが 8 週間以上で 100 回以上あり、平均 R がプラスで PF が 1.1 以上 (`node scripts/diagStrategy.mjs <戦略 ID>` で確かめる)、かつ 180 日の実データのバックテスト (「実データでの長期の検証」) でもプラスのとき。
+
+**以前の `.env.example` をコピーした `.env.local` には `OBSERVE_ONLY_STRATEGIES=scalp_rebound,short_ema_trend:meme,mid_trend_follow` と `JUPITER_TOKENS=SOL,JUP,cbBTC,WBTC,WETH,JTO,PYTH,RAY,...` が書いてあります。** そのままだと以前の設定 (短期の戦略も売買・JTO などを監視) で動きます。`npm run status` が「注意」で知らせるので、新しい方針にするならこの 2 行を消してください。
 
 ## 共通コア (`packages/trading-core`)
 
@@ -69,7 +105,7 @@
 | | `scalp_vwap_revert` | 超短期・VWAP への回帰 | crypto | VWAP からの乖離の逆張り (レンジ相場向け) |
 | | `scalp_momentum_burst` | 超短期・急な動きに追随 | crypto・meme | 出来高急増を伴う直近高値・安値のブレイク (出来高が不明な足では入らない ※) |
 | | `scalp_micro` | 超短期・瞬間の勢い | crypto | 5〜10 分で利確・損切りする超短期のモメンタム (成行。コストの条件を満たすときだけ。出来高が不明な足では入らない ※) |
-| | `scalp_rebound` | 超短期・下げの中の反発買い | crypto | 15 分足が下降トレンドのときの、1 分足の売られ過ぎからの反発を買う (買いのみ。**既定で観測専用**) |
+| | `scalp_rebound` | 超短期・下げの中の反発買い | crypto | 15 分足が下降トレンドのときの、1 分足の売られ過ぎからの反発を買う (買いのみ) |
 | | `scalp_pullback` | 超短期・押し目買い / 戻り売り | crypto・meme | 15 分足 EMA20 の傾きで方向を決め、上昇中の 1 分足の押しを買い、下降中の戻りを売る (売りは空売りできるとき = Jupiter では買いだけ。損切りは押しの極値の外側、利確は損切り幅の 2 倍、保有 10〜30 分。コスト条件を満たすときだけ) |
 | 短期 (5 分〜1 時間足) | `short_ema_trend` | 短期・EMA トレンド (15 分足) | crypto・meme | EMA9/21 + ADX、押し目でエントリー |
 | | `short_rsi_revert` | 短期・RSI 逆張り (15 分足) | crypto・meme | RSI + ボリンジャーバンドの逆張り |
@@ -85,7 +121,7 @@
 戦略 ID の `short` (と時間軸の `short` / `long`) は「短期 / 長期」の時間軸の意味で、売買の向き (買い / 売り) ではありません。ダッシュボードとレポートでは上の「表示名」(日本語) を表示します (ID は環境変数・保存データ・腕のキーにそのまま使うので変えません。対応表は `src/strategies/labels.ts`)。
 
 `scalp_micro` がコストの条件 (利確幅・損切り幅・期待値) で見送ったシグナルは、「見るだけ」の仮想トレード (理由 `strategy_filter:cost` / `:spread` / `:edge`) として記録します。発注・リスク判定・腕の学習には使いません。
-戦略は 13 種類です (超短期 6 / 短期 5 / 中期 2)。
+戦略は 13 種類です (超短期 6 / 短期 5 / 中期 2)。既定で実際に売買するのは `trend_4h` だけで、ほかの 12 種類は観測専用です (「いまの方針」)。
 
 #### 中期のトレンドフォロー (`trend_4h`・`mid_trend_follow`) と「自前の決済」
 
@@ -104,11 +140,14 @@
 - 判定・パラメータ・範囲は廃止前と同じです (EMA20/50 の並び + MACD ヒストグラムの転換、損切り 2.5 ATR・利確 6 ATR・トレーリング 3 ATR・最大 60 本)。資産クラスは crypto だけです (FX・株式は廃止済み)。
 - 廃止前との違いは「自前の決済」(上) だけです。建値ストップ・転換で決済・読みの管理・`MAX_HOLD_MINUTES` の上限は廃止前には無かったので、掛けずに廃止前の動きにそろえています (`MAX_HOLD_MINUTES=240` でも観測専用にならず、10 日の最大保有のまま)。
 - 相場構造のフィルターの既定の対象です (廃止前と同じ。上位足は日足。Jupiter のように日足を取らない取引先では 4 時間足から確定分だけ集約します)。
-- 更新前に建てた `mid_trend_follow` の建玉は、再び戦略自身の決済シグナルで決済します。`OBSERVE_ONLY_STRATEGIES` などに `mid_trend_follow` が残っていても、もう警告しません (書いてあればその設定どおりに効きます。古い既定の `OBSERVE_ONLY_STRATEGIES=scalp_rebound,mid_trend_follow,long_momentum` のままなら観測専用です)。
+- 更新前に建てた `mid_trend_follow` の建玉は、再び戦略自身の決済シグナルで決済します。`OBSERVE_ONLY_STRATEGIES` などに `mid_trend_follow` が残っていても、もう警告しません (書いてあればその設定どおりに効きます。古い既定の `OBSERVE_ONLY_STRATEGIES=scalp_rebound,mid_trend_follow,long_momentum` のままなら観測専用です)。2026-12 からは既定で観測専用です (実データで 102 回・−30.6R・PF 0.39)。
 - 比べ方の例: `npm run backtest -- --strategy mid_trend_follow --source ccxt --exchange binance --symbols SOL/USDT,BTC/USDT,ETH/USDT --days 1000 --folds 5` と、同じ引数の `--strategy trend_4h`。
-`scalp_rebound` と、ミームコインでの `short_ema_trend` は既定で観測専用 (`OBSERVE_ONLY_STRATEGIES=scalp_rebound,short_ema_trend:meme,mid_trend_follow`) です。新しいシグナルは発注せず、仮想トレード (理由 `observe_only`) としてだけ記録します。すでに持っている建玉は、観測専用にしてもこれまでどおり損切り・利確・戦略の決済シグナルなどで管理・決済します。実際に取引させるときは `OBSERVE_ONLY_STRATEGIES` からその ID を外します (空にすると全戦略が取引します)。
-- `<ID>` だけならすべての資産クラス、`<ID>:<資産クラス>` (`crypto` / `meme`) ならその資産クラスの銘柄だけが観測専用です。`short_ema_trend:meme` は、ミームの上昇トレンドで急騰後の天井を買って負け続けたため、ミームだけ発注を止めています (暗号資産 (SOL など) では従来どおり取引します)。
-- 未登録の ID・使えない資産クラス (例 `short_ema_trend:fx`) は起動時と `npm run status` で警告して無視します。`npm run status` には解釈した設定 (例「scalp_rebound (全クラス), short_ema_trend (meme のみ)」) を表示します。
+#### 観測専用 (`OBSERVE_ONLY_STRATEGIES`)
+
+既定では `trend_4h` 以外の全戦略が観測専用です (2026-12 から。「いまの方針」。以前の既定は `scalp_rebound,short_ema_trend:meme,mid_trend_follow`)。観測専用の戦略は、新しいシグナルは発注せず、仮想トレード (理由 `observe_only`) としてだけ記録します。すでに持っている建玉は、観測専用にしてもこれまでどおり損切り・利確・戦略の決済シグナルなどで管理・決済します。実際に取引させるときは `OBSERVE_ONLY_STRATEGIES` からその ID を外します (空にすると全戦略が取引します)。
+- `<ID>` だけならすべての資産クラス、`<ID>:<資産クラス>` (`crypto` / `meme`) ならその資産クラスの銘柄だけが観測専用です。例 `short_ema_trend:meme` はミームの銘柄だけ発注を止めます (以前の既定。ミームの上昇トレンドで急騰後の天井を買って負け続けたため)。
+- 未登録の ID・使えない資産クラス (例 `short_ema_trend:fx`) は起動時と `npm run status` で警告して無視します。`npm run status` には解釈した設定 (例「scalp_rebound (全クラス), short_ema_trend (meme のみ)」) と、戦略一覧の「観測専用」の印を表示します。
+- `npm run simulate` (合成データでの動作確認) は、`OBSERVE_ONLY_STRATEGIES` を書いていなければ以前の既定で動かします (エンジン全体を試すため、短期の戦略も発注させる)。最初の行に使った設定を出します。
 
 #### 廃止した戦略 (`long_momentum`・`meme_momentum`)
 
@@ -359,7 +398,7 @@ TARGET_ENTRIES_PER_HOUR=6 MAX_HOLD_MINUTES=30 npm run simulate -- --days 2
 
 `VENUES=jupiter` (既定) では、Solana の DEX アグリゲーター Jupiter の価格で paper を動かします。スワップ (署名・送信) はしません (クライアントは読み取り専用)。
 
-- **銘柄**: 固定の銘柄 `JUPITER_TOKENS` (既定 `SOL,JUP,cbBTC,WBTC,WETH,JTO,PYTH,RAY,BONK,WIF,POPCAT,MEW`。mint か symbol。`BTC` は cbBTC、`ETH` は WETH (Wormhole) と解釈) と、自動探索 (`JUPITER_DISCOVERY=true`) で見つけたミームコイン。シンボルは `SOL/USDC` の形 (クオートは USDC = USD とみなす。口座通貨は JPY のまま)。主要銘柄 (SOL・JUP・cbBTC・WBTC (Wormhole)・WETH (Wormhole)・JTO・PYTH・RAY) は資産クラス `crypto`、それ以外は `meme`。追加した主要銘柄の mint・decimals は要確認です (`jupiter check` で照合してください)。数量の刻み・最小数量はトークンの decimals から、最小の約定代金は `JUPITER_MIN_NOTIONAL_USD` (既定 $5)。
+- **銘柄**: 固定の銘柄 `JUPITER_TOKENS` (既定 `SOL,JUP,cbBTC,WETH,BONK,WIF,POPCAT,MEW`。2026-12 に WBTC・JTO・PYTH・RAY を既定から外しました (「いまの方針」。書けば監視します。外した銘柄の建玉があれば、再起動後も決済まで管理しますが、新規エントリーはしません。決済した後の自動探索で監視から外します (自動探索が無効なら監視に残りますが、新規エントリーは止めたままです。`JUPITER_TOKENS` に戻せば通常どおり売買します))。ミームコインは監視しますが、いまは売買する戦略が無いので記録だけです。mint か symbol。`BTC` は cbBTC、`ETH` は WETH (Wormhole) と解釈) と、自動探索 (`JUPITER_DISCOVERY=true`) で見つけたミームコイン。シンボルは `SOL/USDC` の形 (クオートは USDC = USD とみなす。口座通貨は JPY のまま)。主要銘柄 (SOL・JUP・cbBTC・WBTC (Wormhole)・WETH (Wormhole)・JTO・PYTH・RAY) は資産クラス `crypto`、それ以外は `meme`。追加した主要銘柄の mint・decimals は要確認です (`jupiter check` で照合してください)。数量の刻み・最小数量はトークンの decimals から、最小の約定代金は `JUPITER_MIN_NOTIONAL_USD` (既定 $5)。
 - **現物だけ**: 空売りしません (paper の空売りの再現 `PAPER_SIMULATE_SHORT` も Jupiter は対象外)。指値もありません (新規は常に成行。`LIMIT_ENTRY`・`LIMIT_TAKE_PROFIT` は Jupiter の銘柄には効きません)。
 - **価格と気配**: Price V3 で全銘柄を `JUPITER_POLL_MS` (既定 2.5 秒) ごとに 1 回で取ります。仲値 = 価格、買い・売り気配は「代わりのスリッページのモデル」(固定 bps + 2 × 代金 / 流動性。主要銘柄 5bps・ミーム 30bps) を代表的な代金 `JUPITER_QUOTE_SIZE_USD` (既定 $50) で評価した価格です。全部の取得に失敗したら新規エントリーを止め、一部の銘柄だけ取れないときはその銘柄の気配が古くなって新規を止めます。
 - **約定 (paper)**: 成行は見積もり (`swap/v1/quote`) の実効価格で約定します (15 秒・同じ金額の帯はキャッシュ。取れなければ代わりのモデル)。経路の手数料は見積もりの価格に含まれるので手数料率は 0、手数料は 1 回あたりのネットワーク手数料 `JUPITER_NETWORK_FEE_USD` (既定 $0.02) です。期待値とコストの比較・仮想トレード・バックテストも同じ前提 (代わりのモデル + ネットワーク手数料を代表的な代金で率にした値) です。さらにリスク管理は、サイズを決めた後の実際の代金でのコスト (ネットワーク手数料 ÷ 代金と、代金・流動性による価格影響) でも期待値を確かめ、足りなければ見送ります。そのうえで発注の直前に、決まった数量・向きの実際の見積もり (`swap/v1/quote`) を取り、そのコスト (2 × 見積もりの価格影響 (仲値基準) + 2 × ネットワーク手数料 ÷ 代金) で同じ期待値の判定をもう一度行い、足りなければ見送ります (理由「実際の見積もりのコスト X bps で …」)。この見積もりは約定と共有するので (15 秒のキャッシュ)、API の呼び出しはエントリー 1 回につき 1 回です。見積もりが取れない (失敗・4 秒で返らない・枠の待ちが長い) ときは、ミームは見送り (「見積もりが取れないため見送り」)、SOL・JUP (主要銘柄) は代わりのモデルのコストのまま発注します。取引に記録するコスト (`costBps`) は見積もりが取れたときはその値です。気配が 30 秒より古いときは代わりのモデルで約定させず、決済は次のティックで再試行します。
@@ -376,7 +415,7 @@ TARGET_ENTRIES_PER_HOUR=6 MAX_HOLD_MINUTES=30 npm run simulate -- --days 2
 | `JUPITER_RPS` | (空) | 1 秒あたりの上限。空ならキーなし 0.5 / キーあり 1 |
 | `JUPITER_POLL_MS` | 2500 | 価格の取得間隔 (ミリ秒、1000〜15000。気配の古さの上限 30 秒の半分以下)。API の上限 (キーなし 0.5 回/秒) の 80% を超える間隔は自動で伸ばします (キーなしで銘柄が 50 以下なら 2500 が下限、51〜100 なら 5000) |
 | `GECKO_CALLS_PER_MIN` | 10 | GeckoTerminal の 1 分あたりの上限 (1〜30) |
-| `JUPITER_TOKENS` | `SOL,JUP,cbBTC,WBTC,WETH,JTO,PYTH,RAY,BONK,WIF,POPCAT,MEW` | 固定の銘柄 (mint か symbol。主要銘柄は crypto、それ以外は meme) |
+| `JUPITER_TOKENS` | `SOL,JUP,cbBTC,WETH,BONK,WIF,POPCAT,MEW` | 固定の銘柄 (mint か symbol。主要銘柄は crypto、それ以外は meme) |
 | `JUPITER_DISCOVERY` | `true` | 自動探索 |
 | `JUPITER_DISCOVERY_MINUTES` | 20 | 自動探索の間隔 (分、5〜1440) |
 | `JUPITER_DISCOVERY_TTL_HOURS` | 6 | 自動追加の期限 (時間、1〜168) |
@@ -500,7 +539,7 @@ npm run backtest -- --strategy all --source ccxt --exchange binance --symbols SO
 `scripts/diag*.mjs` は、記録した DB を読み取り専用で開いて成績の原因を調べる Node のスクリプトです (DB を書き換えません。`trader/` で実行します。DB は `--db <パス>` で指定、既定は `./data/trader.db`)。共通の部品は `scripts/lib/diag.mjs` にあります。
 
 - `node scripts/diagReport.mjs [--all | --days N]`: 成績の原因分析 (戦略・決済理由・相場の状態・銘柄・時間帯別の R、見送った仮想トレード、リスク管理の見送り)。既定は paper の最新のリセット以降
-- `node scripts/diagTrend.mjs [--split 日付] [--days N]`: 改善の傾向。区切りの日時の前後の比較・日ごとの表・見送りの判断が正しかったか
+- `node scripts/diagTrend.mjs [--split 日付] [--days N]`: 改善の傾向。区切りの日時の前後の比較・日ごとの表・見送りの判断が正しかったか (既定の区切りは 2026-11-25。「いまの方針」の前後を比べるなら、その更新で運転を始めた日を渡す。例 `--split 2026-12-10`)
 - `node scripts/diagStrategy.mjs <戦略 id> [<戦略 id> ...]`: 指定した戦略 (廃止したものも可) の実取引と仮想トレードの成績
 - `node scripts/diagEmaTrend.mjs [--strategy ID] [--since-reset]`: `short_ema_trend` の買いを「伸びすぎ」の指標 (EMA 乖離・損切り幅など) 別に比べる
 - `node scripts/diagTrades.mjs [件数] [DBパス]`: 直近の paper の取引を 1 件ずつ表示 (方向感の誤りの切り分け)。DB は位置引数で指定します
@@ -541,7 +580,7 @@ npm run backtest -- --strategy all --source ccxt --exchange binance --symbols SO
 
 | VENUES の値 | 対象 | 必要な設定 |
 |---|---|---|
-| `jupiter` (既定) | Solana の DEX アグリゲーター Jupiter (SOL・JUP・cbBTC・WBTC・WETH・JTO・PYTH・RAY・ミームコイン)。**価格の取得と paper 専用** (スワップは実行しません)。上の「Jupiter (Solana)」 | `JUPITER_TOKENS` ほか (キーは任意) |
+| `jupiter` (既定) | Solana の DEX アグリゲーター Jupiter (既定 SOL・JUP・cbBTC・WETH・ミームコイン。WBTC・JTO・PYTH・RAY も指定できます)。**価格の取得と paper 専用** (スワップは実行しません)。上の「Jupiter (Solana)」 | `JUPITER_TOKENS` ほか (キーは任意) |
 | `synthetic` | 合成データ (デモ・動作確認用。暗号資産の BTC/USDT・ETH/USDT・PEPE/USDT) | なし |
 | `ccxt` | 暗号資産取引所 (bitbank, bitFlyer, Coincheck, Binance 等、ccxt 対応の取引所)。**価格の取得と paper・バックテスト専用** (live の発注はしません) | `CCXT_EXCHANGE` (キーは不要) |
 
@@ -664,6 +703,7 @@ git pull && npm install && sudo systemctl restart trader
 ```
 
 学習データ (DB) は `.gitignore` の対象 (`data/`, `*.db`, `*.db-*`) なので、`git pull` で消えたり上書きされたりしません。`.env.local` も同様です。
+既定の値を変えた更新 (例 2026-12 の「いまの方針」) は、`.env.local` に同じ項目が書いてあると反映されません。更新したら `npm run status` の「注意」を確かめてください。
 
 ### バックアップ
 

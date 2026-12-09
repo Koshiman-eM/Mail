@@ -8,7 +8,7 @@ import type { AssetClass, Candle, Horizon, Instrument, PositionView, RegimeFeatu
 import { TIMEFRAME_MS } from "@trading/core/core/types";
 import { generateCandles, syntheticInstrument } from "@trading/core/backtest/synthetic";
 import { runBacktest } from "@trading/core/backtest/engine";
-import { DEFAULT_OBSERVE_ONLY_STRATEGIES, DEFAULT_STRUCTURE_STRATEGIES } from "../src/appConfig";
+import { DEFAULT_OBSERVE_ONLY_STRATEGIES, DEFAULT_STRUCTURE_STRATEGIES, TRADER_DEFAULT_OBSERVE_ONLY } from "../src/appConfig";
 import { TEMPO_COST_MULT_FLOOR } from "@trading/core/engine/tempo";
 import { hubTimeframesFor } from "../src/engine/setup";
 import { ALL_STRATEGIES, getStrategy } from "@trading/core/strategies/registry";
@@ -211,9 +211,10 @@ describe.each(CASES)("$name", (c) => {
       expect(hubTimeframesFor([{ assetClass: "meme" }], [S])).toEqual(["1m", c.execTf, c.trendTf]);
     });
 
-    it("相場構造のフィルター・観測専用の既定には入れない (自前の上位足のトレンドの条件がある)", () => {
+    it("相場構造のフィルター・コアの観測専用の既定には入れない (自前の上位足のトレンドの条件がある)。trader の既定 (2026-12) では観測専用", () => {
       expect(DEFAULT_STRUCTURE_STRATEGIES.split(",")).not.toContain(c.name);
       expect(DEFAULT_OBSERVE_ONLY_STRATEGIES.split(",")).not.toContain(c.name);
+      expect(TRADER_DEFAULT_OBSERVE_ONLY.split(",")).toContain(c.name);
     });
   });
 

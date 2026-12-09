@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { LIVE_CONFIRM_PHRASE, loadConfig } from "../src/appConfig";
+import { LEGACY_OBSERVE_ONLY } from "./helpers/legacyStrategies";
 import type { AssetClass, Clock, MarketDataFeed, Signal, Strategy, StrategyContext, StrategyPlan } from "@trading/core/core/types";
 import { PAPER_SNAPSHOT_KEY } from "@trading/core/engine/engine";
 import { buildRuntime, type RuntimeOptions } from "../src/engine/setup";
@@ -77,10 +78,14 @@ function skipCounts(store: MemoryStore): Record<string, number> {
 }
 
 describe("TradingEngine 統合 (合成データ + 仮想時計 + MemoryStore)", () => {
-  it("既定の戦略で仮想 8 時間: 決済・要因分析・腕の更新・評価額の記録・paper のみ", async () => {
+  it("全戦略 (以前の既定の観測専用) で仮想 8 時間: 決済・要因分析・腕の更新・評価額の記録・paper のみ", async () => {
     // 合成データの全銘柄 (BTC/ETH/PEPE。暗号資産だけ) で動かす。手数料 0 の FX・株式の合成銘柄を廃止したので、
-    // 8 時間で決済が出るシード (4) にする (シード 3 では暗号資産の手数料を越える期待値のシグナルが出ない)
-    const { rt, clock, store } = await runtime({ WATCHLIST: "", INTEL_LOOP_MS: String(30 * MIN), LEARN_LOOP_MS: String(HOUR) }, { seed: 4 });
+    // 8 時間で決済が出るシード (4) にする (シード 3 では暗号資産の手数料を越える期待値のシグナルが出ない)。
+    // trader の既定 (trend_4h 以外は観測専用) では 8 時間で 4h の戦略の決済が出ないため、以前の既定を明示してスキャルピング・短期も発注させる
+    const { rt, clock, store } = await runtime(
+      { WATCHLIST: "", INTEL_LOOP_MS: String(30 * MIN), LEARN_LOOP_MS: String(HOUR), OBSERVE_ONLY_STRATEGIES: LEGACY_OBSERVE_ONLY },
+      { seed: 4 },
+    );
     const { engine } = rt;
     expect(rt.instruments.map((i) => i.symbol)).toEqual(["BTC/USDT", "ETH/USDT", "PEPE/USDT"]);
     for (let now = START; now <= START + 8 * HOUR; now += 30_000) {
