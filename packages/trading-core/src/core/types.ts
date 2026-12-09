@@ -361,7 +361,7 @@ export interface Strategy {
   entryOrder?: "market" | "limit";
   /**
    * 決済を自分で管理する戦略 (trend_4h・mid_trend_follow。中期のトレンドフォローで、保有を数日〜数週間に伸ばすため)。
-   * この戦略が持ち主の建玉・仮想トレードには、汎用の決済の上乗せを掛けない: 建値ストップ (BREAKEVEN_TRIGGER_R)・
+   * この戦略が持ち主の建玉・仮想トレードには、汎用の決済の上乗せを掛けない: 建値ストップ (BREAKEVEN_TRIGGER_R)・高値追従ストップ (TRAIL_STOP_R)・
    * 転換で決済 (REVERSAL_EXIT)・読みの管理 (THESIS_EXIT。代わりに従来の maxHold の時間切れ)・最大保有の上限 (MAX_HOLD_MINUTES。
    * isHoldLimitedHorizon による観測専用の扱いもしない)。
    * 掛けるもの: 当初の損切り、シグナルの利確・標準のトレーリング (trailingStopPct)、戦略自身の決済シグナル (シャンデリア・チャネル割れ・EMA の逆転)、戦略の maxHoldBars の時間切れ、RiskManager
@@ -678,6 +678,11 @@ export interface TradeRecord {
    * ParamTuner はトレーリングの調整の根拠に使わない)。古い取引には無い
    */
   breakevenStopExit?: boolean;
+  /**
+   * 高値追従ストップ (TRAIL_STOP_R。src/engine/rTrail.ts) での決済 (exitReason は trailing。戦略のトレーリングとは別。
+   * ParamTuner はトレーリングの調整の根拠に使わない)。古い取引には無い
+   */
+  rTrailStopExit?: boolean;
   /**
    * 学習・成績の集計から除く (paper の口座のリセット `wallet_reset` で記帳上だけ閉じた建玉)。
    * 判定は isLearningExcludedTrade を使う

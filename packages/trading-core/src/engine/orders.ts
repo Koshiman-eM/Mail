@@ -30,6 +30,8 @@ export interface PendingExit {
   thesisStop?: boolean;
   /** 建値ストップ (BREAKEVEN_TRIGGER_R) での決済 (TradeRecord.breakevenStopExit。約定したこの注文の判定にだけ付く) */
   breakevenStop?: boolean;
+  /** 高値追従ストップ (TRAIL_STOP_R) での決済 (TradeRecord.rTrailStopExit。約定したこの注文の判定にだけ付く) */
+  rTrailStop?: boolean;
 }
 
 export interface PendingOrder {
@@ -126,7 +128,7 @@ export interface RestingTakeProfit {
   unknownCount: number;
   unknownSince?: number;
   lastError?: string;
-  exit?: { reason: ExitReason; intendedPrice: number; requestedAt: number; thesisStop?: boolean; breakevenStop?: boolean };
+  exit?: { reason: ExitReason; intendedPrice: number; requestedAt: number; thesisStop?: boolean; breakevenStop?: boolean; rTrailStop?: boolean };
   /** 取消の依頼に成功した時刻 (失敗したら次の照会の前に再度取り消す) */
   canceledAt?: number;
 }

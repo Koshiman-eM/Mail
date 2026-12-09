@@ -29,6 +29,7 @@ import {
   activeThesisMs, advancePeak, decideThesis, initialRiskPerUnit, THESIS_DISABLED, thesisGrossR, thesisNetR, thesisOutcomeOf, thesisTrailStop, type ThesisPricing,
 } from "../engine/thesis";
 import { breakevenEnabled, breakevenStopPrice, breakevenTriggered } from "../engine/breakeven";
+import { rTrailEnabled, rTrailStopPrice } from "../engine/rTrail";
 import { checkReversal, entryBarIndex, REVERSAL_ATR_WINDOW, reversalAppliesTo, reversalBacktestTimeframe } from "../engine/reversalExit";
 import { netEdgeMinBps } from "../risk/manager";
 import type { BacktestOptions, BacktestResult, BacktestStats, IntelSource, Sizer } from "./types";
@@ -67,7 +68,13 @@ import type { BacktestOptions, BacktestResult, BacktestStats, IntelSource, Sizer
  *     ストップ = 往復コスト込みの建値 (エントリー手数料/単位 + 決済の taker・固定手数料 (1 単位換算) + 半スプレッド)。
  *   - バー i の損切りの判定の後に発動するので、ストップはバー i+1 から効く (先読みしない)。一度上げたら戻さない。
  *     実効のストップは当初・トレーリング・読みの管理の保護ストップ・建値ストップのうち最もきついもの。理由は trailing (breakevenStopExit)。
- * 決済を自分で管理する戦略 (strategy.managesOwnExit。trend_4h・mid_trend_follow): opts.maxHoldMinutes・thesis・breakeven・reversal を使わない
+ * 高値追従ストップ (opts.rTrail。省略・0 なら従来どおり。ライブの TRAIL_STOP_R と同じ src/engine/rTrail.ts の規則):
+ *   - ストップ = エントリー後の極値 (買いは高値、売りは安値) ∓ distanceR × 当初のリスク。極値はトレーリングと同じ highWater / lowWater
+ *     (エントリーの足は始値 (指値は約定価格) から始め、各足の損切りの判定の後にその足の高値・安値で進める) なので、バー i のストップは
+ *     バー i−1 までの極値で決まる (同じ足の高値で引き上げたストップをその足の安値で判定しない = 先読みしない)。
+ *   - 当初ストップより有利なときだけ使い、実効のストップは各ストップのうち最もきついもの (同じ値なら 読みの管理 → 建値ストップ → これ の順で印を付ける)。
+ *     理由は trailing (rTrailStopExit)。
+ * 決済を自分で管理する戦略 (strategy.managesOwnExit。trend_4h・mid_trend_follow): opts.maxHoldMinutes・thesis・breakeven・rTrail・reversal を使わない
  *   (当初の損切り・戦略の決済シグナル・シグナルの maxHoldMs の時間切れ・トレーリングは従来どおり)。
  * 転換で決済 (opts.reversal。省略・無効・戦略が対象外なら従来どおり。ライブの REVERSAL_* と同じ src/engine/reversalExit.ts の規則):
  *   - 判定の時間足 (REVERSAL_EXIT_TF。lower = 主時間足の 1 つ下、same = 主時間足) が確定したバー i の終値で、
@@ -223,6 +230,8 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
   const thesis = !ownExit ? (opts.thesis ?? THESIS_DISABLED) : THESIS_DISABLED;
   // 建値ストップ (有効なときだけ。無ければ従来どおり)
   const breakeven = !ownExit && breakevenEnabled(opts.breakeven) ? opts.breakeven : undefined;
+  // 高値追従ストップ (有効なときだけ。無ければ従来どおり)
+  const rTrail = !ownExit && rTrailEnabled(opts.rTrail) ? opts.rTrail : undefined;
   // 転換で決済 (有効で、この戦略が対象のときだけ。無ければ従来どおり)
   const reversal = !ownExit && opts.reversal && reversalAppliesTo(opts.reversal, strategy.id) ? opts.reversal : undefined;
   if (reversal) stats.reversalExits = 0;
@@ -302,11 +311,12 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
   /** 読みの管理を使う建玉なら期限 (ms) */
   const thesisMsOf = (p: OpenPos) => activeThesisMs(thesis, p.expectedMs, p.maxHoldMs, initialRiskPerUnit(p.entryPrice, p.initialStop));
 
-  const currentStop = (p: OpenPos): { stop: number; reason: ExitReason; byThesis: boolean; byBreakeven: boolean } => {
+  const currentStop = (p: OpenPos): { stop: number; reason: ExitReason; byThesis: boolean; byBreakeven: boolean; byRTrail: boolean } => {
     let stop = p.initialStop;
     let reason: ExitReason = "stop";
     let byThesis = false;
     let byBreakeven = false;
+    let byRTrail = false;
     if (p.trailPct !== undefined && p.trailPct > 0) {
       const trail = p.dir === 1 ? p.highWater * (1 - p.trailPct) : p.lowWater * (1 + p.trailPct);
       if (p.dir === 1 ? trail > p.initialStop : trail < p.initialStop) {
@@ -330,7 +340,18 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
       byThesis = false;
       byBreakeven = true;
     }
-    return { stop, reason, byThesis, byBreakeven };
+    // 高値追従ストップ (前バーまでの極値 − distanceR × 当初のリスク。きつい方を使う。同じ値なら上の印を優先)
+    if (rTrail) {
+      const rt = rTrailStopPrice(rTrail, p.dir === 1 ? "long" : "short", p.dir === 1 ? p.highWater : p.lowWater, initialRiskPerUnit(p.entryPrice, p.initialStop));
+      if (rt !== undefined && (p.dir === 1 ? rt > stop : rt < stop)) {
+        stop = rt;
+        reason = "trailing";
+        byThesis = false;
+        byBreakeven = false;
+        byRTrail = true;
+      }
+    }
+    return { stop, reason, byThesis, byBreakeven, byRTrail };
   };
 
   /** 建値ストップの発動 (バーの終値で判定。発動したらストップを保存し、次のバーから効く) */
@@ -349,9 +370,13 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
     if (st !== undefined) p.breakevenStop = st;
   };
 
-  /** byThesis: 延長後の保護ストップでの決済 (TradeRecord.thesisStopExit) / byBreakeven: 建値ストップでの決済 (TradeRecord.breakevenStopExit) */
+  /**
+   * byThesis: 延長後の保護ストップでの決済 (TradeRecord.thesisStopExit) / byBreakeven: 建値ストップでの決済 (TradeRecord.breakevenStopExit) /
+   * byRTrail: 高値追従ストップでの決済 (TradeRecord.rTrailStopExit)
+   */
   const closePosition = (
     i: number, px: number, ts: number, reason: ExitReason, intended: number, liq: "maker" | "taker" = "taker", byThesis = false, byBreakeven = false,
+    byRTrail = false,
   ) => {
     const p = pos!;
     const exitFee = D(px).mul(p.qty).mul(csD).mul(liq === "maker" ? makerRate : feeRate).plus(fixedFee);
@@ -415,6 +440,7 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
         };
       })(),
       ...(byBreakeven && reason === "trailing" ? { breakevenStopExit: true } : {}),
+      ...(byRTrail && reason === "trailing" ? { rTrailStopExit: true } : {}),
       ...(limitOpts
         ? {
             entryOrderType: p.entryLiq === "maker" ? ("limit" as const) : ("market" as const),
@@ -433,34 +459,34 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
 
   const checkStops = (i: number, bar: Candle) => {
     const p = pos!;
-    const { stop, reason, byThesis, byBreakeven: byBe } = currentStop(p);
+    const { stop, reason, byThesis, byBreakeven: byBe, byRTrail: byRt } = currentStop(p);
     // 指値で約定した足では利確を判定しない (足の中で約定と利確の順序が分からない。損切りは判定する = 保守的)
     const tp = p.limitFillIdx === i ? undefined : p.takeProfit;
     const end = bar.ts + baseMs;
     if (limitTp) {
       // 利確は板に置いた指値: 価格が利確価格を越えたときだけ利確価格で maker 約定 (触れただけでは約定しない)。損切りを先に判定する
       if (p.dir === 1) {
-        if (bar.open <= stop) return closePosition(i, marketFill(bar.open, false), bar.ts, reason, stop, "taker", byThesis, byBe);
+        if (bar.open <= stop) return closePosition(i, marketFill(bar.open, false), bar.ts, reason, stop, "taker", byThesis, byBe, byRt);
         if (tp !== undefined && bar.open > tp) return closePosition(i, tp, bar.ts, "take_profit", tp, "maker");
-        if (bar.low <= stop) return closePosition(i, marketFill(stop, false), end, reason, stop, "taker", byThesis, byBe);
+        if (bar.low <= stop) return closePosition(i, marketFill(stop, false), end, reason, stop, "taker", byThesis, byBe, byRt);
         if (tp !== undefined && bar.high > tp) return closePosition(i, tp, end, "take_profit", tp, "maker");
       } else {
-        if (bar.open >= stop) return closePosition(i, marketFill(bar.open, true), bar.ts, reason, stop, "taker", byThesis, byBe);
+        if (bar.open >= stop) return closePosition(i, marketFill(bar.open, true), bar.ts, reason, stop, "taker", byThesis, byBe, byRt);
         if (tp !== undefined && bar.open < tp) return closePosition(i, tp, bar.ts, "take_profit", tp, "maker");
-        if (bar.high >= stop) return closePosition(i, marketFill(stop, true), end, reason, stop, "taker", byThesis, byBe);
+        if (bar.high >= stop) return closePosition(i, marketFill(stop, true), end, reason, stop, "taker", byThesis, byBe, byRt);
         if (tp !== undefined && bar.low < tp) return closePosition(i, tp, end, "take_profit", tp, "maker");
       }
       return;
     }
     if (p.dir === 1) {
-      if (bar.open <= stop) return closePosition(i, marketFill(bar.open, false), bar.ts, reason, stop, "taker", byThesis, byBe);
+      if (bar.open <= stop) return closePosition(i, marketFill(bar.open, false), bar.ts, reason, stop, "taker", byThesis, byBe, byRt);
       if (tp !== undefined && bar.open * (1 - hs) >= tp) return closePosition(i, bar.open * (1 - hs), bar.ts, "take_profit", tp);
-      if (bar.low <= stop) return closePosition(i, marketFill(stop, false), end, reason, stop, "taker", byThesis, byBe);
+      if (bar.low <= stop) return closePosition(i, marketFill(stop, false), end, reason, stop, "taker", byThesis, byBe, byRt);
       if (tp !== undefined && bar.high * (1 - hs) >= tp) return closePosition(i, tp, end, "take_profit", tp);
     } else {
-      if (bar.open >= stop) return closePosition(i, marketFill(bar.open, true), bar.ts, reason, stop, "taker", byThesis, byBe);
+      if (bar.open >= stop) return closePosition(i, marketFill(bar.open, true), bar.ts, reason, stop, "taker", byThesis, byBe, byRt);
       if (tp !== undefined && bar.open * (1 + hs) <= tp) return closePosition(i, bar.open * (1 + hs), bar.ts, "take_profit", tp);
-      if (bar.high >= stop) return closePosition(i, marketFill(stop, true), end, reason, stop, "taker", byThesis, byBe);
+      if (bar.high >= stop) return closePosition(i, marketFill(stop, true), end, reason, stop, "taker", byThesis, byBe, byRt);
       if (tp !== undefined && bar.low * (1 + hs) <= tp) return closePosition(i, tp, end, "take_profit", tp);
     }
   };
@@ -579,10 +605,11 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
       }
       if (d.exit) {
         if (d.exit.reason === "thesis_timeout" && d.exit.netR !== undefined) p.netRAtDeadline = d.exit.netR;
-        const { stop, reason, byThesis, byBreakeven } = currentStop(p);
+        const { stop, reason, byThesis, byBreakeven, byRTrail } = currentStop(p);
         const gapped = p.dir === 1 ? bar.open <= stop : bar.open >= stop;
         closePosition(
           i, marketFill(bar.open, p.dir === -1), bar.ts, gapped ? reason : d.exit.reason, gapped ? stop : bar.open, "taker", gapped && byThesis, gapped && byBreakeven,
+          gapped && byRTrail,
         );
       }
     }

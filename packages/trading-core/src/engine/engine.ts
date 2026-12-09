@@ -47,6 +47,7 @@ import { DEFAULT_ORDER_POLICY, PositionManager, type EntryResult, type OrderPoli
 import { clampMaxHoldMs, isHoldLimitedStrategy, TempoController, tempoSeedTimestamps, tempoStatusView, type TempoStatusView } from "./tempo";
 import { thesisSettingsFromEnv, type ThesisSettings } from "./thesis";
 import { breakevenSettingsFromEnv, type BreakevenSettings } from "./breakeven";
+import { rTrailSettingsFromEnv, type RTrailSettings } from "./rTrail";
 import {
   checkReversal, reversalAppliesTo, reversalDetailLabel, reversalSettingsFromEnv, reversalTimeframeFor, type ReversalSettings,
 } from "./reversalExit";
@@ -458,6 +459,8 @@ export class TradingEngine {
   readonly thesis: ThesisSettings;
   /** 建値ストップ (BREAKEVEN_TRIGGER_R。src/engine/breakeven.ts) */
   readonly breakeven: BreakevenSettings;
+  /** 高値追従ストップ (TRAIL_STOP_R。src/engine/rTrail.ts) */
+  readonly rTrail: RTrailSettings;
   /** 転換で決済 (REVERSAL_*。手組みの設定 (テスト) で未設定の項目は config の既定値) */
   readonly reversal: ReversalSettings;
   /** 建玉 (trade id) ごとに、転換で決済を最後に判定した確定足の開始時刻 (確定足ごとに 1 回だけ判定する。メモリのみ) */
@@ -539,6 +542,7 @@ export class TradingEngine {
     if (Number.isFinite(mh) && mh > 0) this.maxHoldMs = Math.round(mh * 60_000);
     this.thesis = thesisSettingsFromEnv(env);
     this.breakeven = breakevenSettingsFromEnv(env);
+    this.rTrail = rTrailSettingsFromEnv(env);
     this.reversal = reversalSettingsFromEnv(env);
     const o = deps.options ?? {};
     this.opt = {
@@ -584,7 +588,8 @@ export class TradingEngine {
       // 読みの管理: 期限で答え合わせをして決済・延長する (無効なら従来の時間切れ)
       thesis: this.thesis,
       breakeven: this.breakeven,
-      // 決済を自分で管理する戦略 (Strategy.managesOwnExit) の建玉には建値ストップ・読みの管理を掛けない
+      rTrail: this.rTrail,
+      // 決済を自分で管理する戦略 (Strategy.managesOwnExit) の建玉には建値ストップ・高値追従ストップ・読みの管理を掛けない
       managesOwnExit: (id) => this.ownExit(id),
     });
     const { enabled: shadowEnabled, ...shadowOpts } = o.shadow ?? {};
@@ -595,7 +600,7 @@ export class TradingEngine {
         // 仮想トレードも実際の建玉と同じ読みの管理・転換で決済で決済する (腕の学習をそろえるため)
         // 保有コストのモデル (shadow.holdingCost。省略時は再現の空売りの借入コストだけ) には実際の発注先の mode を渡す
         options: {
-          thesis: this.thesis, breakeven: this.breakeven, reversal: this.reversal, holdingCostMode: deps.brokerSet.mode,
+          thesis: this.thesis, breakeven: this.breakeven, rTrail: this.rTrail, reversal: this.reversal, holdingCostMode: deps.brokerSet.mode,
           managesOwnExit: (id: string) => this.ownExit(id), ...shadowOpts,
         },
         onClosed: (t) => this.onShadowClosed(t),

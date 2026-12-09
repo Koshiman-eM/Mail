@@ -15,6 +15,7 @@ import type { RegimeOptions } from "../regime/detect";
 import type { ThesisSettings } from "../engine/thesis";
 import type { ReversalSettings } from "../engine/reversalExit";
 import type { BreakevenSettings } from "../engine/breakeven";
+import type { RTrailSettings } from "../engine/rTrail";
 
 export interface SizerArgs {
   /** 現在の評価額 (クオート通貨) */
@@ -125,6 +126,11 @@ export interface BacktestOptions {
    * バーの終値で発動を判定し、往復コスト込みの建値のストップは次のバーから効く
    */
   breakeven?: BreakevenSettings;
+  /**
+   * 高値追従ストップ (ライブの TRAIL_STOP_R と同じ src/engine/rTrail.ts の規則。省略・0 なら従来どおり。managesOwnExit の戦略には掛けない)。
+   * ストップ = 前のバーまでの極値 (買いは高値、売りは安値。エントリーの足は始値から) ∓ distanceR × 当初のリスク
+   */
+  rTrail?: RTrailSettings;
 }
 
 export interface BacktestMetrics {

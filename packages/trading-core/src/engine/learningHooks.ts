@@ -94,6 +94,8 @@ export interface ValidatorOptions {
   reversal?: BacktestOptions["reversal"];
   /** 建値ストップ (実運用の BREAKEVEN_TRIGGER_R と同じ。省略で従来どおり) */
   breakeven?: BacktestOptions["breakeven"];
+  /** 高値追従ストップ (実運用の TRAIL_STOP_R と同じ。省略で従来どおり) */
+  rTrail?: BacktestOptions["rTrail"];
   /** 区間数 (既定 5) */
   folds?: number;
   /** 主時間足での履歴の本数 (horizon 別) */
@@ -216,6 +218,7 @@ export function createParamValidator(o: ValidatorOptions): ParamValidator {
         ...(o.thesis ? { thesis: o.thesis } : {}),
         ...(o.reversal ? { reversal: o.reversal } : {}),
         ...(o.breakeven ? { breakeven: o.breakeven } : {}),
+        ...(o.rTrail ? { rTrail: o.rTrail } : {}),
       });
       runs.forEach((r, i) => {
         agg[i].trades += r.trades.length;

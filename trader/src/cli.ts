@@ -25,6 +25,7 @@ import { readExitPlans } from "./engine/positions";
 import { activeThesisMs, formatThesisSettings, initialRiskPerUnit, thesisSettingsFromEnv } from "./engine/thesis";
 import { formatReversalSettings, reversalSettingsFromEnv } from "./engine/reversalExit";
 import { breakevenEnabled, breakevenSettingsFromEnv, formatBreakevenSettings } from "@trading/core/engine/breakeven";
+import { formatRTrailSettings, rTrailEnabled, rTrailSettingsFromEnv } from "@trading/core/engine/rTrail";
 import { D } from "./core/decimal";
 import {
   peekResolveRequests, PendingOrders, readLimitStats, requestResolve, RestingTakeProfits, type PendingOrder, type ResolveRequest,
@@ -44,7 +45,8 @@ import { LearningService } from "./learning/service";
 import { CcxtFeed, ccxtExchangeIds } from "./market/feeds/ccxt";
 import { BACKTEST_COST_MODELS, describeInstrumentCosts, JUPITER_BACKTEST_ASSUMED_LIQUIDITY_USD, jupiterCostInstrument, type BacktestCostModel } from "./engine/backtestCosts";
 import {
-  aggregateAcrossSymbols, coverageWarning, formatAggregateRows, formatFoldRows, formatPeriod, type SymbolStrategyResult,
+  aggregateAcrossSymbols, coverageWarning, exitReasonBreakdown, formatAggregateRows, formatExitReasonRows, formatFoldRows, formatPeriod,
+  type SymbolStrategyResult,
 } from "@trading/core/engine/backtestValidation";
 import { GeckoHistoryFeed } from "./market/feeds/geckoHistory";
 import { jupiterInstrument, JUPITER_VENUE } from "./market/feeds/jupiter";
@@ -186,6 +188,8 @@ export interface BacktestArgs {
   tokens?: string[];
   /** コストの前提 (--cost-model。省略 = native) */
   costModel?: BacktestCostModel;
+  /** 基準足の上書き (--base-tf。戦略の基準足以下でそれを割り切れるときだけ使う。設定を変えて比べるときに足の細かさをそろえる) */
+  baseTimeframe?: Timeframe;
 }
 
 /** カンマ区切りの一覧 (空白を除き、重複を除く) */
@@ -222,6 +226,12 @@ function parseBacktestExtras(flags: ParsedArgs["flags"], source: string, compare
     const cm = stringFlag(flags, "cost-model", "");
     if (!(BACKTEST_COST_MODELS as readonly string[]).includes(cm)) throw new CliError(`--cost-model は ${BACKTEST_COST_MODELS.join(" / ")} のどれかです`);
     out.costModel = cm as BacktestCostModel;
+  }
+  if (flags["base-tf"] !== undefined) {
+    if (compare) throw new CliError("--base-tf は --structure-compare と一緒には使えません");
+    const tf = stringFlag(flags, "base-tf", "");
+    if (!(tf in TIMEFRAME_MS)) throw new CliError(`--base-tf は時間足です (${Object.keys(TIMEFRAME_MS).join(" / ")})。未知の値: ${tf}`);
+    out.baseTimeframe = tf as Timeframe;
   }
   if (!compare && flags.folds !== undefined) {
     const folds = numberFlag(flags, "folds", 0, { min: 0, max: 20, integer: true });
@@ -305,6 +315,8 @@ export const HELP = `自己学習型の仮想通貨自動売買ツール
                               [--symbols A,B] / [--tokens A,B] 銘柄ごとに回して合計 (等加重) も表示。保有 (buy & hold) と比べる
                               [--cost-model native|jupiter] jupiter = 取得元によらず Jupiter のコスト (USD 建てのみ・成行だけ)
                               [--folds N] 区間別 (N 等分) の取引数・合計R・勝率・PF
+                              [--base-tf 5m] 基準足 (損切り・トレーリングを判定する足) の上書き。戦略の基準足以下でそれを割り切れるときだけ
+                              (既定: 転換で決済・高値追従ストップが有効なら主時間足の 1 つ下。設定を変えて比べるときは足の細かさをそろえる)
   backtest --structure-compare [--strategy <ID|all>] [--pivot-sweep] [--folds 5] [その他は backtest と同じ]
                               相場構造のフィルターの比較 (A: ラップなし 〜 G: conservative 版) を区間検証で表示
   regime --symbol SYM [--hours 3] [--tf 1m,15m,1h,4h] [--step 5]
@@ -715,12 +727,15 @@ export async function cmdBacktest(flags: ParsedArgs["flags"], io: Io, deps: Back
   const reversal = reversalSettingsFromEnv(config.env);
   // 建値ストップ (BREAKEVEN_TRIGGER_R) も実運用と同じ規則にする
   const breakeven = breakevenSettingsFromEnv(config.env);
+  // 高値追従ストップ (TRAIL_STOP_R) も実運用と同じ規則にする
+  const rTrail = rTrailSettingsFromEnv(config.env);
   const targetLabel = targets.map((t) => t ?? (a.source === "synthetic" ? "SYN/USDT" : "既定の銘柄")).join(", ");
   io.out(
     `バックテスト: ${targetLabel} / ${a.days} 日 / ${sourceLabel} / 構造フィルター ${structure.mode === "filter" ? "あり" : "なし"}` +
       (maxHold !== undefined ? ` / 最大保有 ${maxHold} 分` : "") +
       ` / 読みの管理 ${thesis.enabled ? "有効" : "無効"} / 転換で決済 ${reversal.enabled ? "有効" : "無効"}` +
       ` / 建値ストップ ${breakevenEnabled(breakeven) ? `${breakeven.triggerR}R で発動` : "無効"}` +
+      ` / 高値追従ストップ ${rTrailEnabled(rTrail) ? `高値から ${rTrail.distanceR}R` : "無効"}` +
       (a.folds ? ` / ${a.folds} 区間` : ""),
   );
   io.out(
@@ -735,7 +750,7 @@ export async function cmdBacktest(flags: ParsedArgs["flags"], io: Io, deps: Back
   for (const [i, target] of targets.entries()) {
     const t = await openTarget(target, i);
     const rows = await runBacktestCommand({
-      ...common(t), strategies: configuredStrategies(structure), ...(maxHold !== undefined ? { maxHoldMinutes: maxHold } : {}), thesis, reversal, breakeven,
+      ...common(t), strategies: configuredStrategies(structure), ...(maxHold !== undefined ? { maxHoldMinutes: maxHold } : {}), thesis, reversal, breakeven, rTrail,
     });
     printBacktestSymbol(io, t.symbol, rows, a.source === "synthetic" ? undefined : now);
     for (const r of rows) {
@@ -751,8 +766,26 @@ export async function cmdBacktest(flags: ParsedArgs["flags"], io: Io, deps: Back
     io.out(`■ ${targets.length} 銘柄の合計 (戦略ごと。リターン・最大DD は各銘柄を同じ重みで合成した評価額曲線、PF は損益を各銘柄の初期評価額に対する比率にして合算。保有も同じ合成)`);
     io.out(formatAggregateRows(aggregateAcrossSymbols(results)));
   }
+  printExitReasonBreakdown(io, results, targets.length);
   io.out("※ 損益はクオート通貨建て (初期評価額 1,000,000)。期間の前にウォームアップ用の足を付けています。保有 = 同じ期間の最初の始値で買って最後の終値まで持った場合 (最大DD は終値)。");
   return 0;
+}
+
+/**
+ * 決済理由の内訳 (戦略ごと・全銘柄の合計)。トレーリングのうち建値ストップ・高値追従ストップ・読みの管理の保護ストップでの決済は
+ * 接尾辞 (建値)・(高値追従)・(読み) で分ける。取引の無い戦略は出さない
+ */
+function printExitReasonBreakdown(io: Io, results: readonly SymbolStrategyResult[], symbols: number): void {
+  const byStrategy = new Map<string, SymbolStrategyResult["trades"][number][]>();
+  for (const r of results) byStrategy.set(r.strategyId, [...(byStrategy.get(r.strategyId) ?? []), ...r.trades]);
+  const withTrades = [...byStrategy].filter(([, ts]) => ts.length > 0);
+  if (withTrades.length === 0) return;
+  io.out("");
+  io.out(`■ 決済理由の内訳 (戦略ごと${symbols > 1 ? `・${symbols} 銘柄の合計` : ""}。勝率は純損益 > 0、R は手数料込み)`);
+  for (const [id, ts] of withTrades) {
+    io.out(`  ${strategyLabelWithId(id)}`);
+    io.out(formatExitReasonRows(exitReasonBreakdown(ts)));
+  }
 }
 
 /** 1 銘柄の結果 (実際の期間・保有の成績・コストの前提・戦略の表・区間別) */
@@ -1326,6 +1359,7 @@ function cmdStatus(io: Io): number {
     io.out(tempoStatusLine(config, store, mode, open.map((p) => p.entryTs), now));
     io.out(`読みの管理 (THESIS_EXIT): ${formatThesisSettings(thesis)}${thesis.enabled && (config.env.MAX_HOLD_MINUTES ?? 0) > 0 ? ` / 読みの期限の上限 ${config.env.MAX_HOLD_MINUTES} 分 (MAX_HOLD_MINUTES)` : ""}`);
     io.out(`建値ストップ (BREAKEVEN_TRIGGER_R=${breakevenSettingsFromEnv(config.env).triggerR}): ${formatBreakevenSettings(breakevenSettingsFromEnv(config.env))}`);
+    io.out(`高値追従ストップ (TRAIL_STOP_R=${rTrailSettingsFromEnv(config.env).distanceR}): ${formatRTrailSettings(rTrailSettingsFromEnv(config.env))}`);
     const rev = reversalSettingsFromEnv(config.env);
     io.out(
       `転換で決済 (REVERSAL_EXIT): ${formatReversalSettings(rev)} — REVERSAL_EXIT=${rev.enabled} / REVERSAL_EXIT_PIVOT_N=${rev.pivotN} / ` +

@@ -12,6 +12,7 @@ import { ALL_STRATEGIES, getStrategy } from "../strategies/registry";
 import { fmtNum, fmtPct, formatTable } from "./report";
 import { isHoldLimitedStrategy } from "./tempo";
 import { horizonLabel, strategyLabel } from "../strategies/labels";
+import { reversalAppliesTo, reversalTimeframeFor } from "./reversalExit";
 import { buyAndHold, foldSummaries, totalR, type BacktestPeriod, type BuyAndHold, type FoldSummary } from "./backtestValidation";
 
 const DAY = 86_400_000;
@@ -47,6 +48,8 @@ export interface BacktestCommandOptions {
   reversal?: BacktestOptions["reversal"];
   /** 建値ストップ (実運用の BREAKEVEN_TRIGGER_R に合わせる。省略で従来どおり) */
   breakeven?: BacktestOptions["breakeven"];
+  /** 高値追従ストップ (実運用の TRAIL_STOP_R に合わせる。省略で従来どおり) */
+  rTrail?: BacktestOptions["rTrail"];
   /**
    * 銘柄定義の差し替え (コストの前提を変える。例: trader の --cost-model jupiter)。取得元の銘柄定義 (合成データは戦略ごと) に掛ける。
    * 前提に合わない銘柄なら例外にしてよい (足を取る前に呼ぶ)
@@ -54,6 +57,8 @@ export interface BacktestCommandOptions {
   adjustInstrument?: (inst: Instrument) => Instrument;
   /** 区間別の成績 (通しの結果を期間で folds 等分して切り出す。0・省略・1 なら出さない) */
   folds?: number;
+  /** 基準足の上書き (--base-tf。求めた基準足以下でそれを割り切れるときだけ使う。backtestBaseTimeframe) */
+  baseTimeframe?: Timeframe;
 }
 
 export interface BacktestRow {
@@ -82,6 +87,33 @@ export interface BacktestRow {
 /** 戦略の全時間足を作れる最小の時間足 */
 export function baseTimeframeOf(s: Pick<Strategy, "timeframes" | "primaryTimeframe">): Timeframe {
   return [...s.timeframes, s.primaryTimeframe].reduce((a, b) => (TIMEFRAME_MS[b] < TIMEFRAME_MS[a] ? b : a));
+}
+
+/**
+ * バックテストの基準足。既定は戦略の最小の時間足。決済を自分で管理する戦略以外で、転換で決済 (この戦略が対象) か
+ * 高値追従ストップが有効なら、主時間足の 1 つ下の時間足 (転換で決済の判定の時間足。REVERSAL_EXIT_TF=same でも高値追従ストップの
+ * 極値は 1 つ下) がそれより短く基準足を割り切れるときはそれを基準足にする (運用と同じ時間足で押し安値割れ・戻り高値超えを判定し、
+ * 気配ごとに動く高値追従ストップの極値を細かい足で進めるため)。
+ * override (--base-tf) は、求めた基準足以下でそれを割り切れるときだけ使う (足りなければ求めた基準足のまま)
+ */
+export function backtestBaseTimeframe(
+  s: Pick<Strategy, "id" | "timeframes" | "primaryTimeframe" | "managesOwnExit">,
+  reversal?: BacktestOptions["reversal"],
+  rTrail?: BacktestOptions["rTrail"],
+  override?: Timeframe,
+): Timeframe {
+  const natural = baseTimeframeOf(s);
+  const finer = (cand: Timeframe, base: Timeframe): Timeframe => {
+    const c = TIMEFRAME_MS[cand];
+    const b = TIMEFRAME_MS[base];
+    return c < b && b % c === 0 ? cand : base;
+  };
+  let base = natural;
+  if (s.managesOwnExit !== true) {
+    if (reversal && reversalAppliesTo(reversal, s.id)) base = finer(reversalTimeframeFor(reversal, s.primaryTimeframe), base);
+    if (rTrail && rTrail.distanceR > 0) base = finer(reversalTimeframeFor(undefined, s.primaryTimeframe), base);
+  }
+  return override ? finer(override, base) : base;
 }
 
 /** 合成データのボラティリティ (1 本あたり)。1m で 0.06% → 時間足の平方根でスケール */
@@ -171,7 +203,7 @@ export interface BacktestDataLoader {
  * synthetic は固定の開始時刻から生成 (シード固定)、ccxt は feed から [until - 期間 - ウォームアップ, until) をページングで取得する。
  */
 export async function createBacktestDataLoader(
-  o: Pick<BacktestCommandOptions, "symbol" | "days" | "source" | "seed" | "feed" | "now" | "adjustInstrument">,
+  o: Pick<BacktestCommandOptions, "symbol" | "days" | "source" | "seed" | "feed" | "now" | "adjustInstrument" | "reversal" | "rTrail" | "baseTimeframe">,
 ): Promise<BacktestDataLoader> {
   if (!(o.days > 0)) throw new Error("--days は正の数を指定してください");
   const periodMs = o.days * DAY;
@@ -187,7 +219,7 @@ export async function createBacktestDataLoader(
   }
   return {
     async load(s: Strategy, leadBars?: number): Promise<BacktestData> {
-      const base = baseTimeframeOf(s);
+      const base = backtestBaseTimeframe(s, o.reversal, o.rTrail, o.baseTimeframe);
       const warmupMs = (leadBars ?? s.warmup + 50) * TIMEFRAME_MS[s.primaryTimeframe];
       const baseMs = TIMEFRAME_MS[base];
       if (o.source === "synthetic") {
@@ -223,7 +255,7 @@ export async function runBacktestCommand(o: BacktestCommandOptions): Promise<Bac
 
   const rows: BacktestRow[] = [];
   for (const s of selected) {
-    const base = baseTimeframeOf(s);
+    const base = backtestBaseTimeframe(s, o.reversal, o.rTrail, o.baseTimeframe);
     if (s.requiresBook) {
       rows.push({ strategyId: s.id, horizon: s.horizon, baseTimeframe: base, bars: 0, note: "板情報が必要なため履歴バックテストの対象外" });
       continue;
@@ -249,6 +281,7 @@ export async function runBacktestCommand(o: BacktestCommandOptions): Promise<Bac
       ...(o.thesis ? { thesis: o.thesis } : {}),
       ...(o.reversal ? { reversal: o.reversal } : {}),
       ...(o.breakeven ? { breakeven: o.breakeven } : {}),
+      ...(o.rTrail ? { rTrail: o.rTrail } : {}),
     });
     const notes = [
       ...(r.metrics.trades === 0 ? [r.stats.evaluations === 0 ? "ウォームアップ不足" : "シグナルなし"] : []),

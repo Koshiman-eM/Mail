@@ -19,12 +19,17 @@ import {
 } from "./orders";
 import { quoteMid } from "../core/util";
 import { breakevenEnabled, breakevenStopPrice, breakevenTriggered, type BreakevenSettings } from "./breakeven";
+import { rTrailStopPrice, type RTrailSettings } from "./rTrail";
 
-/** 決済の注文に付ける保護ストップの印 (thesisStop: 読みの管理の延長後の保護ストップ / breakevenStop: 建値ストップ)。true のものだけ残す */
-type StopMarks = { thesisStop?: boolean; breakevenStop?: boolean };
+/**
+ * 決済の注文に付ける保護ストップの印 (thesisStop: 読みの管理の延長後の保護ストップ / breakevenStop: 建値ストップ /
+ * rTrailStop: 高値追従ストップ)。true のものだけ残す
+ */
+type StopMarks = { thesisStop?: boolean; breakevenStop?: boolean; rTrailStop?: boolean };
 const stopMarks = (x: StopMarks | undefined): StopMarks => ({
   ...(x?.thesisStop ? { thesisStop: true } : {}),
   ...(x?.breakevenStop ? { breakevenStop: true } : {}),
+  ...(x?.rTrailStop ? { rTrailStop: true } : {}),
 });
 
 /** エントリー時に決まる決済ルール (TradeJournal に無い分) */
@@ -53,9 +58,9 @@ export interface ExitPlan {
   breakeven?: { armedAt: number; stop: number };
   /**
    * 一部約定で残った分は、決済判定に該当しなくても次のティックで同じ理由で決済する
-   * (thesisStop: 延長後の保護ストップでの決済 / breakevenStop: 建値ストップでの決済)
+   * (thesisStop: 延長後の保護ストップでの決済 / breakevenStop: 建値ストップでの決済 / rTrailStop: 高値追従ストップでの決済)
    */
-  retryExit?: { reason: ExitReason; intendedPrice: number; thesisStop?: boolean; breakevenStop?: boolean };
+  retryExit?: { reason: ExitReason; intendedPrice: number; thesisStop?: boolean; breakevenStop?: boolean; rTrailStop?: boolean };
   /** 利確の指値を (もう) 板に置かない (決済のために取り消した・置けなかった) */
   noRestingTp?: boolean;
   /** 利確の指値を置こうとした回数 (取引所に拒否・取消されても無限に置き直さない) */
@@ -79,6 +84,8 @@ export interface ExitDecision {
   thesisStop?: boolean;
   /** 建値ストップ (BREAKEVEN_TRIGGER_R) での決済 (reason は trailing) */
   breakevenStop?: boolean;
+  /** 高値追従ストップ (TRAIL_STOP_R) での決済 (reason は trailing) */
+  rTrailStop?: boolean;
   /** 延長していない建玉が延長の上限に届いた (期限で読み当たり → 同時に上限)。決済の前に延長を記録する */
   thesisExtend?: { netR: number };
 }
@@ -228,6 +235,11 @@ export interface PositionManagerDeps {
    * 建値ストップ (BREAKEVEN_TRIGGER_R。src/engine/breakeven.ts)。省略・0 なら発動しない (保存済みの建値ストップは引き続き守る)
    */
   breakeven?: BreakevenSettings;
+  /**
+   * 高値追従ストップ (TRAIL_STOP_R。src/engine/rTrail.ts)。省略・0 なら使わない (従来と同一)。
+   * エントリー後の journal の高値 (売りは安値) − distanceR × 当初のリスク。保存しない (極値は journal が保存していて戻らない)
+   */
+  rTrail?: RTrailSettings;
   /**
    * 建玉の持ち主の戦略が決済を自分で管理するか (Strategy.managesOwnExit。engine が戦略 id で引く。未知・廃止した id は false)。
    * true の建玉には建値ストップを発動せず、読みの管理を使わない (時間切れは従来どおり maxHoldMs)。
@@ -480,7 +492,24 @@ export class PositionManager {
     if (t !== undefined && (long ? t > p.initialStop : t < p.initialStop) && (out === undefined || (long ? t > out : t < out))) out = t;
     const be = this.breakevenStop(p);
     if (be !== undefined && (long ? be > p.initialStop : be < p.initialStop) && (out === undefined || (long ? be > out : be < out))) out = be;
+    const rt = this.rTrailStop(p);
+    if (rt !== undefined && (long ? rt > p.initialStop : rt < p.initialStop) && (out === undefined || (long ? rt > out : rt < out))) out = rt;
     return out;
+  }
+
+  /**
+   * 高値追従ストップ (TRAIL_STOP_R。無効・決済を自分で管理する戦略の建玉なら undefined)。
+   * 極値は journal の仲値の高値 (売りは安値。midHigh / midLow: エントリーの仲値から始まり気配の仲値で進む。戻らないのでストップも緩まない)。
+   * 約定価格から始まる highWater / lowWater は使わない (スプレッド・約定ずれの分だけストップがきつくなり、価格が動かなくても
+   * 建てた直後に決済されうるため。バックテスト・仮想トレードと同じく仲値の極値)。仲値の極値が無い古い建玉だけ highWater / lowWater
+   */
+  private rTrailStop(p: OpenTrade): number | undefined {
+    const s = this.deps.rTrail;
+    if (!s || !(s.distanceR > 0)) return undefined;
+    if (this.ownExit(p)) return undefined;
+    const ok = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x > 0;
+    const extreme = p.direction === "long" ? (ok(p.midHigh) ? p.midHigh : p.highWater) : (ok(p.midLow) ? p.midLow : p.lowWater);
+    return rTrailStopPrice(s, p.direction, extreme, initialRiskPerUnit(p.entryPrice, p.initialStop));
   }
 
   /** 持ち主の戦略が決済を自分で管理する建玉か (Strategy.managesOwnExit) */
@@ -802,7 +831,11 @@ export class PositionManager {
     const ts = trail !== undefined ? this.thesisStop(p) : undefined;
     // 実効のトレーリングが建値ストップか (読みの管理の保護ストップと同じ値なら読みの管理の印を優先)
     const bs = trail !== undefined && !(ts !== undefined && trail === ts) ? this.breakevenStop(p) : undefined;
-    const byThesis: StopMarks = ts !== undefined && trail === ts ? { thesisStop: true } : bs !== undefined && trail === bs ? { breakevenStop: true } : {};
+    // 実効のトレーリングが高値追従ストップか (読みの管理・建値ストップと同じ値ならそちらの印を優先)
+    const rs = trail !== undefined && !(ts !== undefined && trail === ts) && !(bs !== undefined && trail === bs) ? this.rTrailStop(p) : undefined;
+    const byThesis: StopMarks = ts !== undefined && trail === ts ? { thesisStop: true }
+      : bs !== undefined && trail === bs ? { breakevenStop: true }
+      : rs !== undefined && trail === rs ? { rTrailStop: true } : {};
     const hit = (stop: number) => (long ? bid <= stop : ask >= stop);
     if (hit(p.initialStop)) {
       // 引き上げ済みのトレーリングストップを飛び越えて当初ストップまで動いた場合は、先に触れたトレーリング側で記録する
@@ -899,7 +932,7 @@ export class PositionManager {
    * 発注が締め切りを過ぎたら状態不明の保留として扱う (保留は発注前に書き込み済み)。
    * 拒否された場合の建玉の確認は、その場で待たずに次のティック (syncPending) へ回す。
    */
-  async close(symbol: string, reason: ExitReason, intendedPrice: number, now: number, opts: { maxQty?: Decimal; thesisStop?: boolean; breakevenStop?: boolean } = {}): Promise<CloseResult> {
+  async close(symbol: string, reason: ExitReason, intendedPrice: number, now: number, opts: { maxQty?: Decimal; thesisStop?: boolean; breakevenStop?: boolean; rTrailStop?: boolean } = {}): Promise<CloseResult> {
     const p = this.get(symbol);
     if (!p) return { status: "none", reason: "ポジションがありません" };
     if (this.closing.has(p.id)) return { status: "none", reason: "決済中" };
@@ -1772,6 +1805,7 @@ export class PositionManager {
       exitPrice: f.price, intendedExitPrice: x.intendedPrice, exitTs: now, exitReason: x.reason, fees: (f.fee ?? D(0)).toNumber(),
       ...(thesis ? { thesis } : {}),
       ...(x.breakevenStop && x.reason === "trailing" ? { breakevenStopExit: true } : {}),
+      ...(x.rTrailStop && x.reason === "trailing" ? { rTrailStopExit: true } : {}),
       ...(f.estimated ? { estimated: true } : {}),
       ...(f.feesByLiquidity ? { feesByLiquidity: f.feesByLiquidity } : {}),
       ...(f.exitOrderType ? { exitOrderType: f.exitOrderType } : {}),

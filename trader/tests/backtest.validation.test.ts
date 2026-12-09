@@ -113,8 +113,9 @@ describe("ccxt の取引所の上書きと長期の足", () => {
     // 取引所は 1 回だけ作る (銘柄一覧を取り直さない)
     expect(created).toEqual(["okx"]);
     expect(m.ex.loadMarkets).toHaveBeenCalledTimes(1);
-    // 15m の戦略なので 15m だけ。1 回の上限 300 を超えない
-    expect(new Set(m.calls.map((c) => c.tf))).toEqual(new Set(["15m"]));
+    // 15m の戦略は、転換で決済 (既定で有効・REVERSAL_EXIT_TF=lower) の判定の時間足 5m を基準足にして 5m だけ取る
+    // (運用と同じ時間足で押し安値割れを判定する。backtestBaseTimeframe)。1 回の上限 300 を超えない
+    expect(new Set(m.calls.map((c) => c.tf))).toEqual(new Set(["5m"]));
     expect(Math.max(...m.calls.map((c) => c.limit ?? 0))).toBeLessThanOrEqual(300);
     expect(new Set(m.calls.map((c) => c.symbol))).toEqual(new Set(["SOL/USDT", "BTC/USDT"]));
     const text = o.out.join("\n");
@@ -128,6 +129,10 @@ describe("ccxt の取引所の上書きと長期の足", () => {
     expect(text).toContain("区間別 (3 区間");
     expect(text).toContain("2 銘柄の合計");
     expect(text).toContain("最大DD(合成)");
+    // 高値追従ストップ (TRAIL_STOP_R、既定 0 = 無効) と決済理由の内訳 (戦略ごと・全銘柄の合計)
+    expect(text).toContain("/ 高値追従ストップ 無効");
+    expect(text).toMatch(/■ 決済理由の内訳 \(戦略ごと・2 銘柄の合計/);
+    expect(text.indexOf("■ 決済理由の内訳")).toBeGreaterThan(text.indexOf("2 銘柄の合計"));
     expect(o.err.join("\n")).not.toContain("より短い");
   }, 60_000);
 
@@ -156,7 +161,7 @@ describe("ccxt の取引所の上書きと長期の足", () => {
       { config: config(), now: NOW, ccxtFeed: () => new CcxtFeed(m.ex, { now: () => NOW }) },
     );
     expect(code).toBe(0);
-    expect(o.err.join("\n")).toMatch(/警告: SOL\/USDT \(15m\): 実際の期間は .*要求の 30\.0 日より短いです/);
+    expect(o.err.join("\n")).toMatch(/警告: SOL\/USDT \(5m\): 実際の期間は .*要求の 30\.0 日より短いです/);
     expect(o.out.join("\n")).toContain("取れた分だけで計算しています");
   }, 60_000);
 });

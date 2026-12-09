@@ -152,7 +152,7 @@ describe("simulate / status", () => {
     const dbPath = join(dir, "t.db");
     // VENUES=synthetic では合成データ用の DB (<ベース名>-synthetic.db) を読む (既定の VENUES は jupiter)
     new SqliteStore(join(dir, "t-synthetic.db")).close();
-    const keys = ["DB_PATH", "TRADING_MODE", "VENUES", "REVERSAL_EXIT", "REVERSAL_EXIT_PIVOT_N", "REVERSAL_EXIT_BUFFER_ATR", "REVERSAL_EXIT_STRATEGIES", "REVERSAL_EXIT_TF"];
+    const keys = ["DB_PATH", "TRADING_MODE", "VENUES", "REVERSAL_EXIT", "REVERSAL_EXIT_PIVOT_N", "REVERSAL_EXIT_BUFFER_ATR", "REVERSAL_EXIT_STRATEGIES", "REVERSAL_EXIT_TF", "TRAIL_STOP_R"];
     const old = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
     process.env.DB_PATH = dbPath;
     delete process.env.TRADING_MODE;
@@ -162,6 +162,8 @@ describe("simulate / status", () => {
     process.env.REVERSAL_EXIT_BUFFER_ATR = "0.2";
     process.env.REVERSAL_EXIT_STRATEGIES = "scalp_pullback";
     delete process.env.REVERSAL_EXIT_TF;
+    // 高値追従ストップ (TRAIL_STOP_R) の行も同じ場所に出す
+    process.env.TRAIL_STOP_R = "1";
     const out: string[] = [];
     const err: string[] = [];
     try {
@@ -179,6 +181,9 @@ describe("simulate / status", () => {
     expect(text).toContain(
       "転換で決済 (REVERSAL_EXIT): 有効 (戦略の主時間足の 1 つ下の時間足のスイング 左右 4 本 / 終値が水準を 0.2 ATR より大きく越えたら決済 / 対象 scalp_pullback)" +
         " — REVERSAL_EXIT=true / REVERSAL_EXIT_PIVOT_N=4 / REVERSAL_EXIT_BUFFER_ATR=0.2 / REVERSAL_EXIT_STRATEGIES=scalp_pullback",
+    );
+    expect(text).toContain(
+      "高値追従ストップ (TRAIL_STOP_R=1): 有効 (エントリー後の高値 (売りは安値) から当初のリスクの 1R 離れた位置へ、ストップを追従して引き上げ)",
     );
   });
 });

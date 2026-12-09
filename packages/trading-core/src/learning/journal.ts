@@ -113,6 +113,8 @@ export interface CloseTradeInput {
   thesis?: TradeThesisFields;
   /** 建値ストップ (BREAKEVEN_TRIGGER_R) での決済 (exitReason が trailing のときだけ TradeRecord.breakevenStopExit を付ける) */
   breakevenStopExit?: boolean;
+  /** 高値追従ストップ (TRAIL_STOP_R) での決済 (exitReason が trailing のときだけ TradeRecord.rTrailStopExit を付ける) */
+  rTrailStopExit?: boolean;
   /** 学習・成績の集計から除く (paper の口座のリセット wallet_reset。TradeRecord.learningExcluded) */
   learningExcluded?: boolean;
 }
@@ -360,6 +362,7 @@ export function buildTradeRecord(p: OpenTrade, c: CloseTradeInput): TradeRecord 
       : {}),
     ...thesisFields(c.thesis),
     ...(c.breakevenStopExit === true && c.exitReason === "trailing" ? { breakevenStopExit: true } : {}),
+    ...(c.rTrailStopExit === true && c.exitReason === "trailing" ? { rTrailStopExit: true } : {}),
     ...(c.learningExcluded ? { learningExcluded: true } : {}),
   };
 }

@@ -5,12 +5,13 @@
  * - 複数銘柄の合計 (戦略ごと): 取引数・合計 R・勝率・PF (損益は各銘柄の初期評価額に対する比率で合算) と、
  *   等加重の合成の評価額曲線 (各銘柄の評価額 / 初期評価額 の平均) の最大ドローダウン
  * - 実際に取れた期間と、要求より短いときの警告
+ * - 決済理由の内訳 (戦略ごと・全銘柄の合計。建値ストップ・高値追従ストップ・読みの管理の保護ストップでの決済を分ける)
  */
 import type { BacktestResult } from "../backtest/types";
 import { foldBoundaries, sliceMetrics } from "../backtest/evaluate";
 import { maxDrawdownOf, PROFIT_FACTOR_CAP } from "../backtest/metrics";
 import type { Candle, EquityPoint, TradeRecord } from "../core/types";
-import { fmtPct, fmtTime, formatTable } from "./report";
+import { EXIT_REASON_LABEL, fmtPct, fmtTime, formatTable } from "./report";
 import { strategyLabel } from "../strategies/labels";
 
 const DAY = 86_400_000;
@@ -238,5 +239,52 @@ export function formatAggregateRows(rows: readonly AggregateRow[]): string {
       strategyLabel(r.strategyId), r.symbols, r.trades, fmtR(r.totalR), fmtPct(r.winRate, 1), fmtPf(r.profitFactor), fmtSignedPct(r.returnPct),
       fmtPct(r.maxDrawdown), fmtSignedPct(r.benchmarkReturnPct), r.benchmarkMaxDrawdown === undefined ? "-" : fmtPct(r.benchmarkMaxDrawdown),
     ]),
+  );
+}
+
+/** 決済理由の内訳の 1 行 (key: 決済理由 + 保護ストップの印の接尾辞) */
+export interface ExitReasonRow {
+  key: string;
+  trades: number;
+  winRate: number;
+  avgR: number;
+  totalR: number;
+}
+
+/**
+ * 決済理由の表示名 + 保護ストップの印 ( (読み): 読みの管理の延長後の保護ストップ / (建値): 建値ストップ / (高値追従): 高値追従ストップ)。
+ * 印が重なることは通常ないが、重なれば 読み → 建値 → 高値追従 の順で 1 つだけ付ける
+ */
+export function exitReasonKey(t: Pick<TradeRecord, "exitReason" | "thesisStopExit" | "breakevenStopExit" | "rTrailStopExit">): string {
+  const label = EXIT_REASON_LABEL[t.exitReason] ?? t.exitReason;
+  if (t.thesisStopExit === true) return `${label} (読み)`;
+  if (t.breakevenStopExit === true) return `${label} (建値)`;
+  if (t.rTrailStopExit === true) return `${label} (高値追従)`;
+  return label;
+}
+
+/** 決済理由の内訳 (渡した取引をまとめる。勝ち = 純損益 > 0。件数の多い順、同数は表示名の順) */
+export function exitReasonBreakdown(
+  trades: readonly Pick<TradeRecord, "exitReason" | "thesisStopExit" | "breakevenStopExit" | "rTrailStopExit" | "netPnl" | "rMultiple">[],
+): ExitReasonRow[] {
+  const acc = new Map<string, { n: number; wins: number; sumR: number }>();
+  for (const t of trades) {
+    const k = exitReasonKey(t);
+    const a = acc.get(k) ?? { n: 0, wins: 0, sumR: 0 };
+    a.n++;
+    if (t.netPnl > 0) a.wins++;
+    a.sumR += Number.isFinite(t.rMultiple) ? t.rMultiple : 0;
+    acc.set(k, a);
+  }
+  return [...acc.entries()]
+    .map(([key, a]) => ({ key, trades: a.n, winRate: a.n > 0 ? a.wins / a.n : 0, avgR: a.n > 0 ? a.sumR / a.n : 0, totalR: a.sumR }))
+    .sort((x, y) => y.trades - x.trades || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
+}
+
+/** 決済理由の内訳の表 (1 戦略) */
+export function formatExitReasonRows(rows: readonly ExitReasonRow[]): string {
+  return formatTable(
+    ["決済理由", "件数", "勝率", "平均R", "合計R"],
+    rows.map((r) => [r.key, r.trades, fmtPct(r.winRate, 1), fmtR(r.avgR), fmtR(r.totalR)]),
   );
 }

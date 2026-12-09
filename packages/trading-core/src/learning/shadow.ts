@@ -36,6 +36,11 @@
  *   triggerR × 1R 有利に動いたら、保護ストップを往復コスト込みの建値 (エントリーの約定 (仲値 ± 半スプレッド ± 約定ずれ)・
  *   往復の手数料・発動時の半スプレッド) へ引き上げる (breakevenArmedAt / breakevenStop。一度上げたら戻さない)。
  *   発動した判定ではストップを判定せず、発動した時刻以降に始まった 1m 足と、次の判定以降の気配だけで判定する。決済理由は trailing。
+ * - 高値追従ストップ (options.rTrail の distanceR > 0。src/engine/rTrail.ts): 実際の建玉と同じ規則 (決済を自分で管理する戦略には掛けない)。
+ *   ストップ = entryMid + 方向 × (有利な極値の R (rTrailPeakR。仲値ベース) − distanceR) × 1R。当初の損切りより有利なときだけ使う。
+ *   極値は判定の後に進める (この判定の足・気配で上げたストップは次の判定から効く)。極値を更新した時刻 (rTrailPeakAt。気配で更新したら
+ *   その時刻、足で更新したらその足の次) より前に始まった足では判定しない (同じ足の中で高値と安値のどちらが先か分からないため。
+ *   当初の損切りは従来どおりの範囲で判定する)。決済理由は trailing (仮想トレードの記録には印を残さない)。
  */
 import { randomUUID } from "node:crypto";
 import { defaultCosts } from "../backtest/engine";
@@ -47,6 +52,7 @@ import { D } from "../core/decimal";
 import type { HoldingCostModel } from "../core/holdingCost";
 import { checkReversal, reversalAppliesTo, type ReversalSettings } from "../engine/reversalExit";
 import { breakevenEnabled, breakevenStopPrice, breakevenTriggered, type BreakevenSettings } from "../engine/breakeven";
+import { rTrailEnabled, rTrailStopPrice, type RTrailSettings } from "../engine/rTrail";
 import {
   TIMEFRAME_MS, type AssetClass, type Candle, type Horizon, type Instrument, type Quote, type RegimeLabel, type ShadowExitReason, type ShadowTradeRecord,
   type Signal, type Store, type Timeframe, type TradingMode,
@@ -70,6 +76,8 @@ export interface ShadowOptions {
   reversal?: ReversalSettings;
   /** 建値ストップ (省略・0 なら発動しない = 従来どおり。発動済みの仮想トレードは保存したストップで守る) */
   breakeven?: BreakevenSettings;
+  /** 高値追従ストップ (省略・0 なら使わない = 従来どおり。決済を自分で管理する戦略には掛けない) */
+  rTrail?: RTrailSettings;
   /**
    * 建玉の保有コストのモデル (src/core/holdingCost.ts。FX のスワップ・株式の信用の金利など)。
    * 省略時は従来どおり、記録した再現の空売りの借入コスト (simulatedShort・borrowRateDaily) だけ
@@ -79,7 +87,7 @@ export interface ShadowOptions {
   holdingCostMode?: TradingMode;
   /**
    * 戦略 id の持ち主が決済を自分で管理するか (Strategy.managesOwnExit。engine が渡す)。true の仮想トレードは
-   * 読みの管理・転換で決済・建値ストップを使わない (損切り・利確・maxHoldMs の時間切れは従来どおり)。省略時は従来どおり
+   * 読みの管理・転換で決済・建値ストップ・高値追従ストップを使わない (損切り・利確・maxHoldMs の時間切れは従来どおり)。省略時は従来どおり
    */
   managesOwnExit?: (strategyId: string) => boolean;
 }
@@ -109,6 +117,13 @@ export interface ShadowOpen extends Omit<ShadowTradeRecord, "exitTs" | "exitPric
   breakevenArmedAt?: number;
   /** 建値ストップ (往復コスト込みの建値。発動時に決めて戻さない。決済の記録には残さない) */
   breakevenStop?: number;
+  /**
+   * 高値追従ストップの有利な極値 (エントリーの仲値からの有利な仲値の動き。R。判定の後に進める。決済の記録には残さない)。
+   * 未設定は 0 (エントリーの仲値)
+   */
+  rTrailPeakR?: number;
+  /** 高値追従ストップの極値を最後に更新した時刻 (これより前に始まった足では高値追従ストップを判定しない。決済の記録には残さない) */
+  rTrailPeakAt?: number;
   /** 転換で決済を判定する時間足 (戦略の主時間足。転換で決済が有効で戦略が対象のときだけ。決済の記録には残さない) */
   reversalTf?: Timeframe;
   /** 転換で決済を最後に判定した確定足の開始時刻 (確定足ごとに 1 回。決済の記録には残さない) */
@@ -290,6 +305,11 @@ export class ShadowTracker {
     }
   }
 
+  /** 高値追従ストップを使う仮想トレードか (有効で、決済を自分で管理する戦略でない) */
+  private rTrailOn(o: Pick<ShadowOpen, "strategyId">): boolean {
+    return rTrailEnabled(this.opts.rTrail) && !this.ownExit(o.strategyId);
+  }
+
   /** 未決済の仮想トレード (複製) */
   list(): ShadowOpen[] {
     return this.open.map((o) => ({ ...o }));
@@ -426,6 +446,7 @@ export class ShadowTracker {
       let favorable: PriceRange | undefined;
       let thesisFav: PriceRange | undefined;
       let breakevenRange: PriceRange | undefined;
+      let rTrailRange: PriceRange | undefined;
       try {
         if (opts.rangeOf) {
           if (o.lastCandleTs === undefined) {
@@ -444,6 +465,11 @@ export class ShadowTracker {
           if (o.breakevenArmedAt !== undefined) {
             breakevenRange = opts.rangeOf(o.symbol, o.lastCandleTs !== undefined ? Math.max(o.lastCandleTs + 1, o.breakevenArmedAt) : o.breakevenArmedAt);
           }
+          // 高値追従ストップは、極値を最後に更新した時刻以降に始まった足だけで判定する (その極値より前の安値・高値で決済しない)
+          if (this.rTrailOn(o)) {
+            const since = Math.max(o.lastCandleTs !== undefined ? o.lastCandleTs + 1 : o.entryTs, o.rTrailPeakAt ?? o.entryTs);
+            rTrailRange = opts.rangeOf(o.symbol, since);
+          }
         }
       } catch (e) {
         this.onError?.("shadow.range", e);
@@ -455,9 +481,9 @@ export class ShadowTracker {
       } catch (e) {
         this.onError?.("shadow.candles", e);
       }
-      const key = () => `${o.mfeR}|${o.maeR}|${o.lastCandleTs ?? ""}|${o.thesisExtendedAt ?? ""}|${o.thesisPeak ?? ""}|${o.thesisStop ?? ""}|${o.breakevenStop ?? ""}`;
+      const key = () => `${o.mfeR}|${o.maeR}|${o.lastCandleTs ?? ""}|${o.thesisExtendedAt ?? ""}|${o.thesisPeak ?? ""}|${o.thesisStop ?? ""}|${o.breakevenStop ?? ""}|${o.rTrailPeakR ?? ""}`;
       const before = key();
-      const res = this.step(o, q, now, adverse, favorable, thesisFav, revCandles, breakevenRange);
+      const res = this.step(o, q, now, adverse, favorable, thesisFav, revCandles, breakevenRange, rTrailRange);
       if (!res) {
         if (before !== key()) this.dirty = true;
         keep.push(o);
@@ -487,11 +513,12 @@ export class ShadowTracker {
    * adverse: 不利側 (損切り・MAE) に使う足の値幅、favorable: 有利側 (利確・MFE) に使う足の値幅 (どちらも仲値ベース)。
    * thesisFav: 延長した時刻以降に始まった足の値幅 (延長後の極値と、延長後の保護ストップの判定に使う)。
    * revCandles: 転換で決済の判定に使う時間足 (o.reversalTf) の確定足 (無ければ判定しない)。
-   * breakevenRange: 建値ストップを発動した時刻以降に始まった足の値幅 (建値ストップの判定に使う)
+   * breakevenRange: 建値ストップを発動した時刻以降に始まった足の値幅 (建値ストップの判定に使う)。
+   * rTrailRange: 高値追従ストップの極値を最後に更新した時刻以降に始まった足の値幅 (高値追従ストップの判定に使う)
    */
   private step(
     o: ShadowOpen, q: Pick<Quote, "bid" | "ask">, now: number, adverse?: PriceRange, favorable?: PriceRange, thesisFav?: PriceRange,
-    revCandles?: readonly Candle[], breakevenRange?: PriceRange,
+    revCandles?: readonly Candle[], breakevenRange?: PriceRange, rTrailRange?: PriceRange,
   ): ShadowTradeRecord | undefined {
     const long = o.direction === "long";
     const dir = long ? 1 : -1;
@@ -538,6 +565,14 @@ export class ShadowTracker {
     const br = ok(breakevenRange) ? breakevenRange : undefined;
     const beAdvExit = long ? Math.min(q.bid, br ? br.low - half : Infinity) : Math.max(q.ask, br ? br.high + half : -Infinity);
     const beHit = beStop !== undefined && (long ? beAdvExit <= beStop : beAdvExit >= beStop);
+    // 高値追従ストップ (前回の判定までの極値から。当初の損切りより有利なときだけ。極値を更新した時刻以降に始まった足と今の気配で判定する)
+    const rTrailOn = this.rTrailOn(o);
+    const peakR = finite(o.rTrailPeakR) && o.rTrailPeakR > 0 ? o.rTrailPeakR : 0;
+    const rtRaw = rTrailOn ? rTrailStopPrice(this.opts.rTrail, o.direction, o.entryMid + dir * peakR * o.risk, o.risk) : undefined;
+    const rtStop = rtRaw !== undefined && (long ? rtRaw > o.stopLoss : rtRaw < o.stopLoss) ? rtRaw : undefined;
+    const rr = ok(rTrailRange) ? rTrailRange : undefined;
+    const rtAdvExit = long ? Math.min(q.bid, rr ? rr.low - half : Infinity) : Math.max(q.ask, rr ? rr.high + half : -Infinity);
+    const rtHit = rtStop !== undefined && (long ? rtAdvExit <= rtStop : rtAdvExit >= rtStop);
     const stopHit = long ? advExit <= o.stopLoss : advExit >= o.stopLoss;
     const tp = o.takeProfit;
     const tpHit = tp !== undefined && (long ? favExit >= tp : favExit <= tp);
@@ -551,10 +586,11 @@ export class ShadowTracker {
     };
     let reason: ShadowExitReason | undefined;
     let exit: ShadowExitFill | undefined;
-    if (thesisHit || beHit) {
-      // 延長後の保護ストップ・建値ストップ (当初の損切りより建玉に近いので先に触れる。両方に触れたらきつい方 = 先に触れた方)
+    if (thesisHit || beHit || rtHit) {
+      // 延長後の保護ストップ・建値ストップ・高値追従ストップ (当初の損切りより建玉に近いので先に触れる。複数に触れたらきつい方 = 先に触れた方)
       reason = "trailing";
-      exit = stopFill(thesisHit && beHit ? tighterStop(o.direction, thesisStop, beStop)! : thesisHit ? thesisStop! : beStop!);
+      const prior = thesisHit && beHit ? tighterStop(o.direction, thesisStop, beStop) : thesisHit ? thesisStop : beHit ? beStop : undefined;
+      exit = stopFill(rtHit ? tighterStop(o.direction, prior, rtStop)! : prior!);
     } else if (stopHit) {
       // 保守的に損切りを先にする
       reason = "stop";
@@ -611,6 +647,18 @@ export class ShadowTracker {
         o.thesisPeak = advancePeak(o.direction, o.thesisPeak, px);
         o.thesisStop = tighterStop(o.direction, o.thesisStop, thesisTrailStop(pricing, o.thesisPeak ?? Number.NaN, thesis.trailR));
       }
+      // 高値追従ストップの極値を進める (この判定の足と今の気配の仲値。ストップの判定の後なので次の判定から効く)
+      if (rTrailOn) {
+        const fr = ok(favorable) ? favorable : undefined;
+        const candleR = fr ? (dir * ((long ? fr.high : fr.low) - o.entryMid)) / o.risk : -Infinity;
+        const quoteR = (dir * (mid - o.entryMid)) / o.risk;
+        const next = Math.max(peakR, candleR, quoteR);
+        if (finite(next) && next > peakR) {
+          o.rTrailPeakR = next;
+          // 気配で更新したらその時刻から (その気配を含む足は判定に使わない)、足だけで更新したらその足の次から判定する
+          o.rTrailPeakAt = quoteR >= next ? now : o.lastCandleTs !== undefined ? o.lastCandleTs + 1 : now;
+        }
+      }
       // 建値ストップの発動 (今の気配の仲値で判定。この判定ではストップを判定しない = 次の判定から効く)
       if (o.breakevenStop === undefined && breakevenEnabled(this.opts.breakeven) && !this.ownExit(o.strategyId) && breakevenTriggered(this.opts.breakeven, o.direction, o.entryMid, o.risk, mid)) {
         const st = breakevenStopPrice({
@@ -627,7 +675,7 @@ export class ShadowTracker {
     }
     const r = this.closeR(o, exit, now);
     const { risk: _risk, lastCandleTs: _l, mfeR, maeR, thesisPeak: _tp, thesisStop: _ts, reversalTf: _rt, reversalBarTs: _rb,
-      breakevenArmedAt: _ba, breakevenStop: _bs, ...base } = o;
+      breakevenArmedAt: _ba, breakevenStop: _bs, rTrailPeakR: _rp, rTrailPeakAt: _ra, ...base } = o;
     return {
       ...base, exitTs: now, exitPrice: exit.fill, exitReason: reason, ...r, mfeR, maeR,
       ...(thesis ? { thesisOutcome: thesisOutcomeOf(reason, o.thesisExtendedAt !== undefined) } : {}),

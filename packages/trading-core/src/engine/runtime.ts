@@ -32,6 +32,7 @@ import { createParamValidator, createPriceAt, type ValidatorOptions } from "./le
 import { limitOrdersFromEnv } from "./limitOrders";
 import { thesisSettingsFromEnv } from "./thesis";
 import { breakevenSettingsFromEnv } from "./breakeven";
+import { rTrailSettingsFromEnv } from "./rTrail";
 import { reversalAppliesTo, reversalConfigWarnings, reversalSettingsFromEnv, reversalTimeframeFor, type ReversalSettings } from "./reversalExit";
 
 /** live の発注先 (実口座アダプター) が無いアプリで live を起動しようとしたときの文言 */
@@ -256,6 +257,8 @@ export async function assembleRuntime<C extends AppConfig>(config: C, assembly: 
       reversal: reversalSettings,
       // 建値ストップ (BREAKEVEN_TRIGGER_R) も実運用と同じ規則で検証する
       breakeven: breakevenSettingsFromEnv(env),
+      // 高値追従ストップ (TRAIL_STOP_R) も実運用と同じ規則で検証する
+      rTrail: rTrailSettingsFromEnv(env),
       ...(opts.validation ?? {}),
     }),
     priceAt: createPriceAt(hub, clock),
