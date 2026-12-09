@@ -15,7 +15,12 @@
  * - 価格から 1m の足 (出来高不明 volumeKnown: false)、上位足はその集約。hub には手元の足をそのまま返す (candlesAreLocal)。
  * - 起動後に裏で GeckoTerminal から履歴を取る (backfill。止めずに進め、戦略は足が揃うまでシグナルを出さない):
  *   各 mint の最良のプール → 1m (1 ページ) → 1m の集約で hub の本数 (historyBars) が足りない時間足 (15m / 1h / 4h / 5m) をその時間足で直接。
- *   順番は時間足ごとに全 mint (1m を全銘柄で先に)。
+ *   順番は時間足ごとに全 mint (1m を全銘柄で先に)。hub が 1d を求めたときだけ、最後に日足も直接取る (1 銘柄 1 回。無料枠は約 6 か月 = 180 本ほど)。
+ *   日足の取得 (backfill・取り直し) は資産クラスが crypto (主要銘柄) の銘柄だけ (日足を使う戦略は crypto だけ。ミームの分で GeckoTerminal の枠を使わない)。
+ * - 日足 (1d) の確定足: 手元の 1m が UTC の 1 日 (1440 本) を全部持つ日だけ手元で集約する (再起動・長い空白で欠けた日は作らない)。
+ *   最後に確定した日が手元にも履歴にも無ければ、確定から GECKO_DAY_SETTLE_MS (10 分) 後に GeckoTerminal の日足を取り直して足す
+ *   (crypto の銘柄だけ。失敗・その日が無い応答は GECKO_RETRY_BACKOFF_MS の間隔で計 DAY_REFRESH_MAX_ATTEMPTS 回まで)。
+ *   GeckoTerminal の日足も確定から 10 分たってから使う (確定直後の最後の数分の取引が入っていない足を凍結しない)。
  * - 出来高: 1m の出来高を GeckoTerminal から銘柄を順に回して (GECKO_CALLS_PER_MIN の枠の中で) 取り、確定してから
  *   volumeLagMs (既定 3 分) 以上経った足にだけ入れる。
  *
@@ -44,6 +49,14 @@ export const JUPITER_VENUE = "jupiter";
 export const LIQUIDITY_MAX_AGE_MS = 3 * 3_600_000;
 /** GeckoTerminal の失敗 (プールの検索・履歴) の再試行の間隔 (1 回目 5 分、2 回目 15 分、以後 60 分) */
 export const GECKO_RETRY_BACKOFF_MS: readonly number[] = [5 * 60_000, 15 * 60_000, 60 * 60_000];
+/** GeckoTerminal の日足は確定からこの時間がたってから使う (取り直しもこの後) */
+export const GECKO_DAY_SETTLE_MS = 10 * 60_000;
+const DAY = 86_400_000;
+/**
+ * 確定した日足の取り直しの回数の上限 (1 銘柄 1 日あたり。最初の 1 回 + GECKO_RETRY_BACKOFF_MS の 5 分 → 15 分 → 60 分の後の 3 回)。
+ * 一時的な失敗 (例外・429・GeckoTerminal にまだ出ていない) で、その日を欠けたままにしないため
+ */
+export const DAY_REFRESH_MAX_ATTEMPTS = GECKO_RETRY_BACKOFF_MS.length + 1;
 const backoffMs = (failures: number) => GECKO_RETRY_BACKOFF_MS[Math.min(GECKO_RETRY_BACKOFF_MS.length - 1, Math.max(0, failures - 1))];
 const JUPITER_QUOTE_CURRENCY = "USDC";
 const USDC_DECIMALS = 6;
@@ -152,6 +165,10 @@ interface TokenState {
   volumeAt?: number;
   /** 凍結した足 (時間足ごと) */
   frozen: Map<Timeframe, Candle[]>;
+  /** 日足の確定足の確認 (と取り直し) を済ませた日の開始時刻 (取れた・手元にある・再試行を使い切ったときだけ入れる) */
+  dayCheckedFor?: number;
+  /** 日足の取り直しが取れなかった日 (失敗回数と次に取り直す時刻)。取れるか回数を使い切るまで */
+  dayRetry?: { day: number; failures: number; retryAt: number };
   version: number;
   cache?: { key: string; tf: Map<Timeframe, Candle[]> };
   /** 新規エントリーを止める理由 (自動追加の銘柄が選別に落ちた等) */
@@ -168,7 +185,13 @@ export interface JupiterFeedStatus {
   geckoErrors: number;
 }
 
-const BACKFILL_ORDER: readonly Timeframe[] = ["1m", "15m", "1h", "4h", "5m"];
+/** GeckoTerminal の日足を取る銘柄か (crypto = 主要銘柄だけ。日足を使う戦略 momentum_1d・mid_trend_follow の上位足は crypto だけ) */
+const wantsGeckoDays = (s: { spec: { assetClass: AssetClass } }): boolean => s.spec.assetClass === "crypto";
+
+/** 1d は hub が求めたときだけ (setTimeframes)。ほかの時間足の順番・回数を変えないよう最後に置く */
+const BACKFILL_ORDER: readonly Timeframe[] = ["1m", "15m", "1h", "4h", "5m", "1d"];
+/** feed が扱う時間足 (1s・1w は作らない。1d は hub が求めたときだけ GeckoTerminal の日足も取る) */
+const feedTimeframes = (tfs: readonly Timeframe[]): Timeframe[] => [...new Set<Timeframe>(["1m", ...tfs])].filter((tf) => tf !== "1s" && tf !== "1w");
 
 export class JupiterFeed implements MarketDataFeed {
   readonly venue = JUPITER_VENUE;
@@ -210,7 +233,7 @@ export class JupiterFeed implements MarketDataFeed {
     this.historyBars = o.historyBars ?? 300;
     this.volumeLagMs = o.volumeLagMs ?? 3 * MIN;
     this.volumeEveryMs = o.volumeEveryMs ?? MIN;
-    this.tfs = [...new Set<Timeframe>(["1m", ...(o.timeframes ?? ["1m", "5m", "15m", "1h", "4h"])])].filter((tf) => tf !== "1s" && tf !== "1d" && tf !== "1w");
+    this.tfs = feedTimeframes(o.timeframes ?? ["1m", "5m", "15m", "1h", "4h"]);
     this.store = new PolledCandleStore({ maxCandles: this.maxCandles });
   }
 
@@ -222,9 +245,12 @@ export class JupiterFeed implements MarketDataFeed {
     this.o.onWarn?.(msg, data);
   }
 
-  /** hub が使う時間足 (backfill の対象)。setup が hub を作る前に決める */
+  /**
+   * hub が使う時間足 (backfill の対象)。setup が hub を作る前に決める。
+   * 後から 1d を加えても、監視中の銘柄は次の裏の取得で日足を取る (取得済みの時間足は銘柄ごとに覚えている)
+   */
   setTimeframes(tfs: readonly Timeframe[]): void {
-    this.tfs = [...new Set<Timeframe>(["1m", ...tfs])].filter((tf) => tf !== "1s" && tf !== "1d" && tf !== "1w");
+    this.tfs = feedTimeframes(tfs);
   }
 
   // ───────── 銘柄 ─────────
@@ -459,7 +485,17 @@ export class JupiterFeed implements MarketDataFeed {
       const v = st.geckoVol.get(c.ts);
       return v !== undefined ? { ...c, volume: v, volumeKnown: true } : c;
     });
-    const res: Candle[] = tf === "1m" ? base : base.length ? resamplePolled(base, tf, { from: "1m", now }) : [];
+    let res: Candle[] = tf === "1m" ? base : base.length ? resamplePolled(base, tf, { from: "1m", now }) : [];
+    // 日足: 手元の 1m (空白を埋めた後) がその日の 1440 本を全部持つ日だけ。再起動の後 (1m の履歴は約 16.7 時間) や
+    // 長い空白で欠けた日は、一部の分から作った始値・高値・安値を凍結しないよう作らない (GeckoTerminal の日足で補う)
+    if (tf === "1d" && res.length) {
+      const per = new Map<number, number>();
+      for (const c of base) {
+        const d = Math.floor(c.ts / DAY) * DAY;
+        per.set(d, (per.get(d) ?? 0) + 1);
+      }
+      res = res.filter((c) => (per.get(c.ts) ?? 0) >= DAY / MIN);
+    }
     const hist = st.geckoHist.get(tf);
     if (!hist || hist.length === 0) return res;
     const first = res.length ? res[0].ts : Infinity;
@@ -566,11 +602,15 @@ export class JupiterFeed implements MarketDataFeed {
       if (!this.tfs.includes(tf) || !this.needsGeckoHistory(tf)) continue;
       const st = states.find((s) => {
         if (typeof s.pool !== "string" || s.backfilled.has(tf)) return false;
+        // 日足は crypto (主要銘柄) だけ (日足を使う戦略は crypto だけ。ほかの時間足は従来どおり全銘柄)
+        if (tf === "1d" && !wantsGeckoDays(s)) return false;
         const f = s.backfillFail.get(tf);
         return f === undefined || t >= f.retryAt;
       });
       if (st) return () => this.backfill(st, tf);
     }
+    const day = this.dayRefreshTask(states, t);
+    if (day) return day;
     let best: TokenState | undefined;
     for (const s of states) {
       if (typeof s.pool !== "string" || !s.backfilled.has("1m")) continue;
@@ -610,6 +650,11 @@ export class JupiterFeed implements MarketDataFeed {
     if (!this.byMint.has(st.spec.mint)) return;
     const t = this.now();
     const closed = rows.filter((c) => c.ts + ms <= t);
+    if (tf === "1d") {
+      st.geckoHist.set(tf, this.settledDays(st, closed, t));
+      st.version++;
+      return;
+    }
     if (tf === "1m") {
       const until = st.firstPolledTs ?? Math.floor(t / MIN) * MIN;
       this.store.builder(st.spec.mint).seed(closed.filter((c) => c.ts < until), true);
@@ -617,6 +662,87 @@ export class JupiterFeed implements MarketDataFeed {
       st.geckoHist.set(tf, closed.map((c) => ({ ...c })));
     }
     st.version++;
+  }
+
+  /**
+   * GeckoTerminal の日足のうち使えるもの: UTC の 00:00 に揃っている (手元の集約と同じ区切り) かつ確定から GECKO_DAY_SETTLE_MS たった足。
+   * 揃っていない足は捨てて警告する
+   */
+  private settledDays(st: TokenState, rows: readonly Candle[], now: number): Candle[] {
+    const aligned = rows.filter((c) => c.ts % DAY === 0);
+    if (aligned.length < rows.length) {
+      this.warn(`dayalign:${st.spec.mint}`, "GeckoTerminal の日足が UTC の 00:00 に揃っていないため使いません", { symbol: st.inst.symbol, dropped: rows.length - aligned.length });
+    }
+    return aligned.filter((c) => c.ts + DAY + GECKO_DAY_SETTLE_MS <= now).map((c) => ({ ...c }));
+  }
+
+  /**
+   * 日足の取り直し: hub が 1d を求めていて、日足の履歴を取得済みの crypto の銘柄で、最後に確定した日 (確定から GECKO_DAY_SETTLE_MS 後) が
+   * 手元の足 (凍結・1440 本そろった集約・履歴) に無ければ、GeckoTerminal の直近の日足を取る。
+   * 失敗 (例外・429) や応答にその日が無い (GeckoTerminal にまだ出ていない) ときは GECKO_RETRY_BACKOFF_MS (5 分 → 15 分 → 60 分) の後に
+   * 取り直し、計 DAY_REFRESH_MAX_ATTEMPTS 回で諦める (dayCheckedFor はその日が取れたか回数を使い切ったときだけ入れる)。
+   * タイマーは使わない (裏の取得の nextTask が時刻を見て選ぶだけ。stop() の後は呼ばれない)。ほかの時間足・ポーリングには影響しない。
+   * 欠けたまま残る場合: 回数を使い切った日、または取り直しの途中で次の日が確定した日 (その日の再試行は打ち切る) は、この起動の間は欠けたまま。
+   * 凍結 (freeze) は途中の空白に足を差し込まない (1d も 4h と同じ規則。後から届いた日を差し込むと、返した後の系列の並びと指標が変わるため)。
+   * そのため日足の系列は「欠けた日を飛ばした確定足の並び」になる (誤った足は入らないが、本数で数える指標 (momentum_1d の 28 本前など) は
+   * その日をまたぐと 1 日ずれる)。再起動すれば日足の backfill で埋まる。取り直しが続くのは最大でも確定から約 90 分なので、ふつうは次の日の確定より前に終わる
+   */
+  private dayRefreshTask(states: readonly TokenState[], t: number): (() => Promise<void>) | undefined {
+    if (!this.tfs.includes("1d")) return undefined;
+    const lastClosed = Math.floor(t / DAY) * DAY - DAY;
+    if (t < lastClosed + DAY + GECKO_DAY_SETTLE_MS) return undefined;
+    for (const s of states) {
+      if (!wantsGeckoDays(s) || typeof s.pool !== "string" || !s.backfilled.has("1d") || s.dayCheckedFor === lastClosed) continue;
+      // 前の日の取り直しの途中で日が変わった: その日の再試行は打ち切る (欠けたまま。上の説明)
+      if (s.dayRetry !== undefined && s.dayRetry.day !== lastClosed) delete s.dayRetry;
+      if (s.dayRetry !== undefined && t < s.dayRetry.retryAt) continue;
+      if (this.candlesFor(s, "1d", t).some((c) => c.ts === lastClosed)) {
+        s.dayCheckedFor = lastClosed;
+        delete s.dayRetry;
+        continue;
+      }
+      const st = s;
+      const pool = s.pool;
+      const dayLabel = new Date(lastClosed).toISOString().slice(0, 10);
+      /** 取れなかった: 次の取り直しの時刻を決める。回数を使い切ったら確認済みにして true */
+      const failed = (): boolean => {
+        const failures = (st.dayRetry?.day === lastClosed ? st.dayRetry.failures : 0) + 1;
+        if (failures >= DAY_REFRESH_MAX_ATTEMPTS) {
+          st.dayCheckedFor = lastClosed;
+          delete st.dayRetry;
+          this.warn(`daymiss:${st.spec.mint}`, "確定した日足が手元にも GeckoTerminal にもありません (取り直しの回数を使い切りました。その日はこの起動の間は欠けたままです)", { symbol: st.inst.symbol, day: dayLabel, attempts: failures });
+          return true;
+        }
+        st.dayRetry = { day: lastClosed, failures, retryAt: this.now() + backoffMs(failures) };
+        return false;
+      };
+      return async () => {
+        this.geckoCalls++;
+        let rows: Candle[];
+        try {
+          rows = await this.o.gecko!.fetchOhlcvPage(pool, "1d", { limit: 3 });
+        } catch (e) {
+          // 例外は runJob が数えて警告する (キーなどを含まない redactedErrMsg)。ここでは次の取り直しの時刻だけ決める
+          failed();
+          throw e;
+        }
+        if (!this.byMint.has(st.spec.mint)) return;
+        const now = this.now();
+        const add = this.settledDays(st, rows, now);
+        if (add.some((c) => c.ts === lastClosed)) {
+          st.dayCheckedFor = lastClosed;
+          delete st.dayRetry;
+        } else if (!failed()) {
+          this.warn(`dayretry:${st.spec.mint}`, "確定した日足がまだ GeckoTerminal にありません (後で取り直します)", { symbol: st.inst.symbol, day: dayLabel });
+        }
+        if (add.length === 0) return;
+        const byTs = new Map((st.geckoHist.get("1d") ?? []).map((c) => [c.ts, c]));
+        for (const c of add) byTs.set(c.ts, c);
+        st.geckoHist.set("1d", [...byTs.values()].sort((a, b) => a.ts - b.ts).slice(-this.maxCandles));
+        st.version++;
+      };
+    }
+    return undefined;
   }
 
   /** 1m の出来高を入れる (確定してから volumeLagMs 以上経った足だけ。取引の無い分は出来高 0) */

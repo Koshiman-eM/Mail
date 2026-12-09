@@ -142,9 +142,10 @@ const idList = (def: string) =>
  * 観測専用 (発注せず仮想トレードだけ記録する) 戦略の既定値。scalp_rebound (効果の測定中) と、
  * short_ema_trend の meme だけ (上昇トレンドで急騰後の天井を買って負け続けたため。crypto は従来どおり取引する)。
  * 要素は `<戦略 id>` (全資産クラス) か `<戦略 id>:<資産クラス>` (そのクラスだけ。src/strategies/observeOnly.ts)。
- * 観測専用でも保有中の建玉は従来どおり管理・決済する (止めるのは新規エントリーだけ)
+ * 観測専用でも保有中の建玉は従来どおり管理・決済する (止めるのは新規エントリーだけ)。
+ * trend_4h_filter・momentum_1d は新しく足した候補 (新しく使う戦略は観測専用から始める)
  */
-export const DEFAULT_OBSERVE_ONLY_STRATEGIES = "scalp_rebound,short_ema_trend:meme,mid_trend_follow";
+export const DEFAULT_OBSERVE_ONLY_STRATEGIES = "scalp_rebound,short_ema_trend:meme,mid_trend_follow,trend_4h_filter,momentum_1d";
 
 /**
  * 相場構造 (ダウ理論) のフィルターを掛ける戦略の既定値 (トレンド・ブレイク系だけ)。

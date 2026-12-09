@@ -10,7 +10,8 @@
  *   (ポーリングが止まっていた = データが古い。横ばいの足を長く作るとボラティリティを過小に見せる。resample.ts も空白は埋めない)。
  *   最後の実データの足の後ろも、確定した分だけ同じ規則で埋める (それより先は足を作らない = feed が止まったと分かる)。
  *   空白の中と末尾で規則が同じなので、後から次の価格が来ても一度返した埋めた足は変わらない (リペイントしない)。
- * - 上位足 (5m/15m/1h/4h) は src/indicators/resample.ts の resample で作る (確定したバケットだけ・データ途中から始まる先頭のバケットは捨てる)。
+ * - 上位足 (5m/15m/1h/4h/1d) は src/indicators/resample.ts の resample で作る (確定したバケットだけ・データ途中から始まる先頭のバケットは捨てる)。
+ *   1d は保持する 1m (既定 2000 本 ≈ 33 時間) が 1 日分 (1440 本) を全部持つ日だけ使う (feeds/jupiter.ts。欠けた日は GeckoTerminal の日足)。
  *   各上位足には、中の 1m がすべて埋めた足なら filled、1 本でも出来高不明なら volumeKnown: false、samples は合計を付ける。
  * - 確定足だけを返すのが既定 (戦略に渡すのは確定足だけ)。
  */
@@ -27,7 +28,7 @@ export interface PolledCandle extends Candle {
 }
 
 /** 価格のポーリングで作れる時間足 */
-export const POLLED_TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h"] as const satisfies readonly Timeframe[];
+export const POLLED_TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1d"] as const satisfies readonly Timeframe[];
 export type PolledTimeframe = (typeof POLLED_TIMEFRAMES)[number];
 
 export const DEFAULT_MAX_FILL_BARS = 30;

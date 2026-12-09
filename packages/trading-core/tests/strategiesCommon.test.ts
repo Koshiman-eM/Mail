@@ -87,6 +87,8 @@ describe("registry", () => {
       "pullback_15m",
       "trend_4h",
       "mid_trend_follow",
+      "trend_4h_filter",
+      "momentum_1d",
     ]);
     // 廃止した戦略は登録しない (mid_trend_follow は同じ id で戻した)
     for (const id of ["long_momentum", "meme_momentum"]) expect(getStrategy(id)).toBeUndefined();
@@ -105,11 +107,15 @@ describe("registry", () => {
     expect(ALL_STRATEGIES.every((s) => s.assetClasses.every((c) => c === "crypto" || c === "meme"))).toBe(true);
     // 押し目買い・戻り売りの 5 分足・15 分足は crypto の短期だけ
     expect(strategiesFor("crypto", "short").map((s) => s.id)).toEqual(["short_ema_trend", "short_rsi_revert", "short_breakout", "pullback_5m", "pullback_15m"]);
-    // 中期は trend_4h と戻した mid_trend_follow (どちらも crypto のみ・4 時間足・決済を自分で管理する)。長期は無い
-    expect(ALL_STRATEGIES.filter((s) => s.horizon === "mid" || s.horizon === "long").map((s) => s.id)).toEqual(["trend_4h", "mid_trend_follow"]);
-    expect(ALL_STRATEGIES.filter((s) => s.managesOwnExit).map((s) => s.id)).toEqual(["trend_4h", "mid_trend_follow"]);
-    expect(strategiesFor("crypto", "mid").map((s) => s.id)).toEqual(["trend_4h", "mid_trend_follow"]);
+    // 中期は trend_4h と戻した mid_trend_follow と新しい候補の trend_4h_filter・momentum_1d (どれも crypto のみ・決済を自分で管理する。
+    // momentum_1d だけ日足、ほかは 4 時間足)。長期は無い
+    const MID = ["trend_4h", "mid_trend_follow", "trend_4h_filter", "momentum_1d"];
+    expect(ALL_STRATEGIES.filter((s) => s.horizon === "mid" || s.horizon === "long").map((s) => s.id)).toEqual(MID);
+    expect(ALL_STRATEGIES.filter((s) => s.managesOwnExit).map((s) => s.id)).toEqual(MID);
+    expect(strategiesFor("crypto", "mid").map((s) => s.id)).toEqual(MID);
+    expect(ALL_STRATEGIES.filter((s) => s.horizon === "mid").map((s) => s.primaryTimeframe)).toEqual(["4h", "4h", "4h", "1d"]);
     expect(strategiesFor("meme").map((s) => s.id)).not.toContain("mid_trend_follow");
+    for (const id of ["trend_4h_filter", "momentum_1d"]) expect(strategiesFor("meme").map((s) => s.id)).not.toContain(id);
   });
 
   it("resolveParams は既定値に合成し範囲へクランプする", () => {

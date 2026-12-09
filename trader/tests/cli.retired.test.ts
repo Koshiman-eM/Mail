@@ -1,7 +1,7 @@
 /** 廃止した GMOコイン・FX・株式の古い設定と、live の発注先が無いときの CLI の挙動 (ネットに出ない) */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { configCompatWarnings, main } from "../src/cli";
-import { legacyDefaultWarnings, LIVE_CONFIRM_PHRASE, loadConfig, TRADER_DEFAULT_OBSERVE_ONLY } from "../src/appConfig";
+import { legacyDefaultWarnings, LIVE_CONFIRM_PHRASE, loadConfig, newObserveOnlyCandidateWarnings, TRADER_DEFAULT_OBSERVE_ONLY } from "../src/appConfig";
 
 const io = () => {
   const out: string[] = [];
@@ -33,9 +33,11 @@ describe("CLI: 廃止した設定の互換", () => {
   it("status の注意: OBSERVE_ONLY_STRATEGIES・JUPITER_TOKENS が 2026-12 の前の既定 (以前の .env.example の値) のままなら知らせる", () => {
     const env = { VENUES: "jupiter", OBSERVE_ONLY_STRATEGIES: "scalp_rebound,short_ema_trend:meme,mid_trend_follow", JUPITER_TOKENS: "SOL,JUP,cbBTC,WBTC,WETH,JTO,PYTH,RAY,BONK,WIF,POPCAT,MEW" };
     const w = configCompatWarnings(loadConfig(env), env);
-    expect(w).toHaveLength(2);
+    // 以前の既定には新しい候補 (trend_4h_filter・momentum_1d) が無いので、その注意も出る (3 つ目)
+    expect(w).toHaveLength(3);
     expect(w[0]).toMatch(/^注意: \.env の OBSERVE_ONLY_STRATEGIES が以前の既定 .*のままです。.*\.env からこの行を消してください/);
     expect(w[1]).toMatch(/^注意: \.env の JUPITER_TOKENS が以前の既定 .*SOL・JUP・cbBTC・WETH/);
+    expect(w[2]).toMatch(/^注意: \.env の OBSERVE_ONLY_STRATEGIES に新しい候補の戦略 trend_4h_filter, momentum_1d が/);
     // 並びと空白の違いは同じ値とみなす
     expect(legacyDefaultWarnings({ OBSERVE_ONLY_STRATEGIES: " mid_trend_follow, scalp_rebound,short_ema_trend:meme" })).toHaveLength(1);
     // さらに前の既定 (long_momentum を廃止する前の .env.example の値) も知らせる (その値を文言に出す)
@@ -49,6 +51,35 @@ describe("CLI: 廃止した設定の互換", () => {
     for (const e of [{}, { OBSERVE_ONLY_STRATEGIES: TRADER_DEFAULT_OBSERVE_ONLY }, { OBSERVE_ONLY_STRATEGIES: "" }, { OBSERVE_ONLY_STRATEGIES: "scalp_rebound" }, { JUPITER_TOKENS: "SOL,JUP" }]) {
       expect(legacyDefaultWarnings(e), JSON.stringify(e)).toEqual([]);
     }
+  });
+
+  it("status の注意: 明示した OBSERVE_ONLY_STRATEGIES に新しい候補 (trend_4h_filter・momentum_1d) が無ければ知らせる (起動は止めない)", () => {
+    // 1 つ足りない
+    const one = newObserveOnlyCandidateWarnings({ OBSERVE_ONLY_STRATEGIES: "scalp_rebound, trend_4h_filter" });
+    expect(one).toHaveLength(1);
+    expect(one[0]).toContain("新しい候補の戦略 momentum_1d が");
+    expect(one[0]).not.toContain("trend_4h_filter");
+    expect(one[0]).toContain("OBSERVE_ONLY_STRATEGIES に momentum_1d を足すか、.env からこの行を消して既定を使ってください");
+    // 2 つとも足りない
+    const both = newObserveOnlyCandidateWarnings({ OBSERVE_ONLY_STRATEGIES: "scalp_rebound" });
+    expect(both).toHaveLength(1);
+    expect(both[0]).toContain("trend_4h_filter, momentum_1d");
+    expect(both[0]).toContain("trend_4h_filter,momentum_1d を足す");
+    // 両方ある (前後の空白・重複は無視) なら出さない
+    expect(newObserveOnlyCandidateWarnings({ OBSERVE_ONLY_STRATEGIES: " momentum_1d ,scalp_rebound,trend_4h_filter,momentum_1d" })).toEqual([]);
+    // `:meme` だけでは crypto が発注するので知らせる
+    const memeOnly = newObserveOnlyCandidateWarnings({ OBSERVE_ONLY_STRATEGIES: "trend_4h_filter,momentum_1d:meme" });
+    expect(memeOnly).toHaveLength(1);
+    expect(memeOnly[0]).toContain("新しい候補の戦略 momentum_1d が");
+    // trader のすべての資産クラス (crypto・meme) をクラス別に覆えば観測専用とみなす
+    expect(newObserveOnlyCandidateWarnings({ OBSERVE_ONLY_STRATEGIES: "trend_4h_filter,momentum_1d:crypto,momentum_1d:meme" })).toEqual([]);
+    // 未設定・アプリの既定・空文字 (空白だけも) なら出さない
+    for (const e of [{}, { OBSERVE_ONLY_STRATEGIES: TRADER_DEFAULT_OBSERVE_ONLY }, { OBSERVE_ONLY_STRATEGIES: "" }, { OBSERVE_ONLY_STRATEGIES: "  " }]) {
+      expect(newObserveOnlyCandidateWarnings(e), JSON.stringify(e)).toEqual([]);
+    }
+    // status (configCompatWarnings) にも出る
+    const env = { VENUES: "jupiter", OBSERVE_ONLY_STRATEGIES: "scalp_rebound" };
+    expect(configCompatWarnings(loadConfig(env), env).filter((x) => x.startsWith("注意: ") && x.includes("新しい候補"))).toHaveLength(1);
   });
 
   it("status の警告: live (二重ロックが揃った) ならエンジンが起動しない旨を出す", () => {

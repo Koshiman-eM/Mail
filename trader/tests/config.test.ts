@@ -93,15 +93,23 @@ describe("リスク値の範囲検証", () => {
 });
 
 describe("OBSERVE_ONLY_STRATEGIES (観測専用の戦略)", () => {
-  it("trader の既定 (未設定) は trend_4h 以外の全戦略 (2026-12 の方針。コアの既定は変えない)", () => {
+  it("trader の既定 (未設定) は trend_4h 以外の全戦略 (2026-12 の方針。コアの既定は以前の既定 + 新しい候補の観測専用)", () => {
     expect(loadConfig({}).env.OBSERVE_ONLY_STRATEGIES).toEqual([
       "scalp_obi", "scalp_vwap_revert", "scalp_momentum_burst", "scalp_micro", "scalp_rebound", "scalp_pullback",
       "pullback_5m", "pullback_15m", "short_ema_trend", "short_rsi_revert", "short_breakout", "mid_trend_follow",
+      "trend_4h_filter", "momentum_1d",
     ]);
     expect(loadConfig({}).env.OBSERVE_ONLY_STRATEGIES).not.toContain("trend_4h");
-    // コアの既定 (FX・株式と共有) は従来のまま
-    expect(DEFAULT_OBSERVE_ONLY_STRATEGIES).toBe("scalp_rebound,short_ema_trend:meme,mid_trend_follow");
+    // コアの既定 (FX・株式と共有) は以前の値に、新しい候補 (trend_4h_filter・momentum_1d。crypto だけ) の観測専用を足しただけ
+    expect(DEFAULT_OBSERVE_ONLY_STRATEGIES).toBe("scalp_rebound,short_ema_trend:meme,mid_trend_follow,trend_4h_filter,momentum_1d");
     expect(DEFAULT_OBSERVE_ONLY_STRATEGIES).toBe(LEGACY_OBSERVE_ONLY);
+  });
+  it("新しい候補 (trend_4h_filter・momentum_1d) はどの既定でも観測専用 (trader・コア・simulate)", () => {
+    for (const id of ["trend_4h_filter", "momentum_1d"]) {
+      expect(loadConfig({}).env.OBSERVE_ONLY_STRATEGIES, id).toContain(id);
+      expect(DEFAULT_OBSERVE_ONLY_STRATEGIES.split(","), id).toContain(id);
+      expect(simulationLoadConfig({}).env.OBSERVE_ONLY_STRATEGIES, id).toContain(id);
+    }
   });
   it("TRADER_DEFAULT_OBSERVE_ONLY = 登録戦略 − trend_4h (戦略を足したら観測専用にするかを必ず決める。新しく使う戦略は観測専用から)", () => {
     const listed = TRADER_DEFAULT_OBSERVE_ONLY.split(",");
@@ -109,9 +117,10 @@ describe("OBSERVE_ONLY_STRATEGIES (観測専用の戦略)", () => {
     expect([...listed].sort()).toEqual(ALL_STRATEGIES.map((s) => s.id).filter((id) => id !== "trend_4h").sort());
   });
   it("明示した値はそのまま (以前の既定・空文字)。simulate は未指定なら以前の既定 (スキャルピング・短期も発注する)", () => {
-    expect(loadConfig({ OBSERVE_ONLY_STRATEGIES: LEGACY_OBSERVE_ONLY }).env.OBSERVE_ONLY_STRATEGIES).toEqual(["scalp_rebound", "short_ema_trend:meme", "mid_trend_follow"]);
+    const legacy = ["scalp_rebound", "short_ema_trend:meme", "mid_trend_follow", "trend_4h_filter", "momentum_1d"];
+    expect(loadConfig({ OBSERVE_ONLY_STRATEGIES: LEGACY_OBSERVE_ONLY }).env.OBSERVE_ONLY_STRATEGIES).toEqual(legacy);
     expect(SIMULATION_OBSERVE_ONLY).toBe(LEGACY_OBSERVE_ONLY);
-    expect(simulationLoadConfig({}).env.OBSERVE_ONLY_STRATEGIES).toEqual(["scalp_rebound", "short_ema_trend:meme", "mid_trend_follow"]);
+    expect(simulationLoadConfig({}).env.OBSERVE_ONLY_STRATEGIES).toEqual(legacy);
     expect(simulationLoadConfig({ OBSERVE_ONLY_STRATEGIES: "" }).env.OBSERVE_ONLY_STRATEGIES).toEqual([]);
     expect(simulationLoadConfig({ OBSERVE_ONLY_STRATEGIES: "scalp_micro" }).env.OBSERVE_ONLY_STRATEGIES).toEqual(["scalp_micro"]);
   });
@@ -230,7 +239,9 @@ describe("status: 観測専用の設定の表示", () => {
   it("解釈した設定の行と、戦略ごとの範囲 (全クラス / meme のみ) を出す", async () => {
     const { strategyStatusLines } = await import("../src/cli");
     const lines = strategyStatusLines(loadConfig({ NODE_ENV: "test", DB_PATH: "memory", OBSERVE_ONLY_STRATEGIES: LEGACY_OBSERVE_ONLY }));
-    expect(lines).toContain("観測専用 (OBSERVE_ONLY_STRATEGIES): scalp_rebound (全クラス), mid_trend_follow (全クラス), short_ema_trend (meme のみ)");
+    expect(lines).toContain(
+      "観測専用 (OBSERVE_ONLY_STRATEGIES): scalp_rebound (全クラス), mid_trend_follow (全クラス), trend_4h_filter (全クラス), momentum_1d (全クラス), short_ema_trend (meme のみ)",
+    );
     expect(lines.find((l) => l.includes("[short_ema_trend]"))).toContain("観測専用 (meme のみ)");
     expect(lines.find((l) => l.includes("[scalp_rebound]"))).toMatch(/観測専用(?! \()/);
     const none = strategyStatusLines(loadConfig({ NODE_ENV: "test", DB_PATH: "memory", OBSERVE_ONLY_STRATEGIES: "" }));

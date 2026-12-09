@@ -97,7 +97,9 @@ describe("simulate コマンド", () => {
     expect(text).toContain("シミュレーション結果");
     // OBSERVE_ONLY_STRATEGIES が未指定なら simulate は以前の既定 (スキャルピング・短期も発注する) で動かし、その旨を出す
     expect(process.env.OBSERVE_ONLY_STRATEGIES).toBeUndefined();
-    expect(text).toContain("観測専用 (OBSERVE_ONLY_STRATEGIES): scalp_rebound (全クラス), mid_trend_follow (全クラス), short_ema_trend (meme のみ) (simulate の既定");
+    expect(text).toContain(
+      "観測専用 (OBSERVE_ONLY_STRATEGIES): scalp_rebound (全クラス), mid_trend_follow (全クラス), trend_4h_filter (全クラス), momentum_1d (全クラス), short_ema_trend (meme のみ) (simulate の既定",
+    );
     expect(text).toContain("戦略別の成績");
     expect(text).toContain("学習の動き");
     expect(text).toContain("損益要因の集計");
@@ -146,8 +148,9 @@ describe("backtest コマンド", () => {
     expect(one[0].metrics).toBeDefined();
     const all = await runBacktestCommand({ strategy: "all", days: 1, source: "synthetic", seed: 1 });
     expect(all.map((r) => r.strategyId)).toContain("pullback_15m");
-    expect(all).toHaveLength(13);
+    expect(all).toHaveLength(15);
     expect(all.map((r) => r.strategyId)).toContain("mid_trend_follow");
+    for (const id of ["trend_4h_filter", "momentum_1d"]) expect(all.map((r) => r.strategyId)).toContain(id);
     expect(all.find((r) => r.strategyId === "scalp_obi")?.note).toMatch(/板情報/);
     const table = formatBacktestRows(all);
     expect(table).toContain("勝率");

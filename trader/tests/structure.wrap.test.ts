@@ -379,8 +379,9 @@ describe("組み立て (buildRuntime)", () => {
       clock, store: new MemoryStore(), intelSources: [], ai: null, seed: 3, syntheticHistoryMs: 2 * 86_400_000,
     });
     expect(on.engine.strategies.filter(isStructureWrapped).length).toBe(5);
-    // hub の時間足は上位足を含む。従来の一覧に無いのは mid_trend_follow (4h) の上位足 1d だけ
-    expect(on.timeframes).toEqual([...rt.timeframes, "1d"]);
+    // hub の時間足は上位足を含む。mid_trend_follow (4h) の上位足 1d は、ラップしなくても momentum_1d (日足) が取るので同じ
+    expect(rt.timeframes).toEqual(["1m", "5m", "15m", "1h", "4h", "1d"]);
+    expect(on.timeframes).toEqual(rt.timeframes);
     // ラップしても決済を自分で管理する戦略のまま
     const mid = on.engine.strategies.find((s) => s.id === "mid_trend_follow")!;
     expect(isStructureWrapped(mid)).toBe(true);
