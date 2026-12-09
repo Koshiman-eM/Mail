@@ -11,7 +11,7 @@ import { DEFAULT_SHORT_BORROW_RATE_DAILY, isSimulatedShort } from "../core/short
 import {
   systemClock, type Balance, type Broker, type BrokerPosition, type Clock, type EntryContext, type Instrument, type IntelBias, type MarketBrief,
   type IntelItem, type MarketDataFeed, type MarketView, type OrderRequest, type Candle, type Params, type Quote, type RegimeFeatures, type Signal, type Store, type Strategy,
-  type ShadowTradeRecord, type Side, type StrategyContext, type StrategyPlan, type Timeframe, type TradeRecord, TIMEFRAME_MS, isLearningExcludedTrade,
+  type PositionView, type ShadowTradeRecord, type Side, type StrategyContext, type StrategyPlan, type Timeframe, type TradeRecord, TIMEFRAME_MS, isLearningExcludedTrade,
 } from "../core/types";
 import type { BrokerSet } from "../execution/brokerSet";
 import type { PaperSnapshot } from "../execution/paper";
@@ -23,7 +23,7 @@ import { armKey } from "../learning/allocator";
 import { ForecastTracker, type ForecastOptions, type ForecastStatusView } from "../learning/forecast";
 import type { OpenTrade, PriceAt } from "../learning/journal";
 import type { NewsMarketInfo } from "../learning/newsCheck";
-import { ShadowTracker, type PriceRange, type ShadowOptions } from "../learning/shadow";
+import { ShadowTracker, type PriceRange, type ShadowOpen, type ShadowOptions } from "../learning/shadow";
 import { TradeJournal } from "../learning/journal";
 import type { LearningService, PeriodicResult } from "../learning/service";
 import type { MarketHub } from "../market/hub";
@@ -231,6 +231,14 @@ interface Candidate {
   armWeight: number;
   riskMultiplier: number;
   score: number;
+}
+
+/** 仮想トレードの持ち主の戦略の決済シグナルの評価で、1 回の判定 (shadowUpdate) の中で使い回すもの (TickCtx の regimes・intel・brief の代わり) */
+interface ShadowExitEvalCache {
+  regimes: Map<string, RegimeFeatures>;
+  intel: Map<string, IntelBias | undefined>;
+  brief?: MarketBrief;
+  briefLoaded?: boolean;
 }
 
 interface TickCtx {
@@ -1283,10 +1291,12 @@ export class TradingEngine {
         const sim = isSimulatedShort(inst, this.mode, sh.signal.direction);
         const ptf = this.primaryTimeframeOf(sh.signal.strategyId);
         const tf = ptf ? reversalTimeframeFor(this.reversal, ptf) : undefined;
+        const owner = this.strategies.find((x) => x.id === sh.signal.strategyId);
         this.shadow.record({
           instrument: inst, quote: sh.quote, signal: sh.signal, regime: sh.regime, reason: "limit_unfilled", now: sh.signalTs,
           ...(sim ? { simulatedShort: true, borrowRateDaily: this.shortBorrowRateDaily() } : {}),
           ...(tf ? { exitTimeframe: tf } : {}),
+          ...(owner ? this.shadowOwnExitInput(owner) : {}),
         });
       } catch (e) {
         this.warnThrottled("shadow.record", now, "仮想トレードの記録に失敗 (取引は継続)", { error: redactedErrMsg(e) });
@@ -1535,6 +1545,8 @@ export class TradingEngine {
         ...(sim ? { simulatedShort: true, borrowRateDaily: this.shortBorrowRateDaily() } : {}),
         // 転換で決済は実際の建玉と同じ時間足 (REVERSAL_EXIT_TF。lower = 主時間足の 1 つ下) で判定する
         exitTimeframe: reversalTimeframeFor(this.reversal, s.primaryTimeframe),
+        // 決済を自分で管理する戦略は、持ち主の戦略の決済シグナルを主時間足の確定足ごとに再現する (shadowExitSignal)
+        ...this.shadowOwnExitInput(s),
       });
       if (created && key === "direction_bias" && typeof intelSentiment === "number" && Number.isFinite(intelSentiment)) {
         const m = this.shadowIntelMap();
@@ -1677,14 +1689,84 @@ export class TradingEngine {
         if (!views.has(sym)) views.set(sym, this.hub.getView(sym, now));
         return views.get(sym);
       };
+      // 持ち主の戦略の決済シグナルの評価用 (この判定の中で使い回す。TickCtx が無いので regimeFor・intelFor と同じ計算をここで行う)
+      const evalCache: ShadowExitEvalCache = { regimes: new Map(), intel: new Map() };
       this.shadow.update(now, (sym) => quotes.get(sym) ?? this.hub.latestQuote(sym), {
         isWatched: (sym) => watched.has(sym),
         rangeOf: (sym, since) => this.candleRange(sym, since, now, views),
-        // 転換で決済: hub の確定足をそのまま渡す (hub は全戦略の時間足と転換で決済の時間足を持つ)
+        // 転換で決済・持ち主の戦略の決済シグナル: hub の確定足をそのまま渡す (hub は全戦略の時間足と転換で決済の時間足を持つ)
         candlesOf: (sym, tf) => viewOf(sym)?.candles[tf],
+        // 決済を自分で管理する戦略: 持ち主の戦略を仮の建玉で評価する (戦略が無ければ undefined = 損切り・利確・時間切れだけ)
+        exitSignalOf: (o) => this.shadowExitSignal(o, viewOf(o.symbol), now, evalCache),
+        // 古い規則で記録した未決済の引き継ぎ (持ち主の戦略の主時間足)
+        ownExitTimeframeOf: (id) => {
+          const s = this.strategies.find((x) => x.id === id);
+          return s ? this.shadowOwnExitInput(s).ownExitTimeframe : undefined;
+        },
       });
     } catch (e) {
       this.warnThrottled("shadow.update", now, "仮想トレードの判定に失敗 (取引は継続)", { error: redactedErrMsg(e) });
+    }
+  }
+
+  /**
+   * 仮想トレードの記録に渡す、持ち主の戦略の決済シグナルの時間足 (決済を自分で管理する戦略で板が必須でないときだけ主時間足。それ以外は空)
+   */
+  private shadowOwnExitInput(s: Strategy): { ownExitTimeframe?: Timeframe } {
+    return s.managesOwnExit === true && !s.requiresBook ? { ownExitTimeframe: s.primaryTimeframe } : {};
+  }
+
+  /**
+   * 決済を自分で管理する戦略の仮想トレード: 持ち主の戦略を仮の建玉で 1 回評価し、決済シグナル (flat・逆方向) なら true、
+   * null・同方向なら false を返す。保有中の実際の建玉の評価 (processSymbol の sctx) と同じ StrategyContext を作る
+   * (market・regime・intel (取れるなら)・params・mode・position。onFiltered・テンポは渡さない)。
+   * regime は regimeFor と、intel は intelFor と同じ情報源 (最新の brief の偏り × 情報の効き具合) で、TickCtx を使わずに計算する。
+   * view・戦略・銘柄が無い、資産クラスが対象外、評価に失敗したときは undefined (仮想トレードはその足を判定済みにせず次の判定で取り直す)。
+   * 副作用なし: lastEval・評価回数・腕の乱数・rememberSignal・見送りの集計・発注・RiskManager・PositionManager には触れない
+   */
+  private shadowExitSignal(o: Readonly<ShadowOpen>, view: MarketView | undefined, now: number, cache: ShadowExitEvalCache): boolean | undefined {
+    try {
+      const s = this.strategies.find((x) => x.id === o.strategyId);
+      if (!s || s.managesOwnExit !== true || !view) return undefined;
+      const inst = view.instrument;
+      if (!inst || inst.symbol !== o.symbol || !s.assetClasses.includes(inst.assetClass)) return undefined;
+      const tf = s.primaryTimeframe;
+      const rk = `${inst.symbol}|${tf}`;
+      let regime = cache.regimes.get(rk);
+      if (!regime) {
+        regime = detectRegime(view.candles[tf] ?? [], view.quote, regimeOptionsFor(inst.assetClass));
+        cache.regimes.set(rk, regime);
+      }
+      if (!cache.intel.has(inst.symbol)) {
+        if (!cache.briefLoaded) {
+          cache.brief = this.store.latestBrief();
+          cache.briefLoaded = true;
+        }
+        cache.intel.set(inst.symbol, intelBiasFor(inst, cache.brief?.biases ?? {}, this.learning.intelInfluence(inst.assetClass)));
+      }
+      const intel = cache.intel.get(inst.symbol);
+      // 仮の建玉: 数量は符号 (買い +1 / 売り −1) だけ意味を持つ。高値・安値はエントリーの仲値 ± MFE / MAE (R) × 1R
+      const long = o.direction === "long";
+      const up = (long ? o.mfeR : o.maeR) * o.risk;
+      const down = (long ? o.maeR : o.mfeR) * o.risk;
+      const position: PositionView = {
+        symbol: o.symbol,
+        qty: long ? 1 : -1,
+        avgPrice: o.entryPrice,
+        openedAt: o.entryTs,
+        strategyId: o.strategyId,
+        stopLoss: o.stopLoss,
+        ...(o.takeProfit !== undefined ? { takeProfit: o.takeProfit } : {}),
+        highWater: o.entryMid + (Number.isFinite(up) ? up : 0),
+        lowWater: o.entryMid - (Number.isFinite(down) ? down : 0),
+      };
+      const signal = s.evaluate({ market: view, regime, ...(intel ? { intel } : {}), position, params: this.paramsFor(s, inst), mode: this.mode });
+      if (!signal) return false;
+      const opposite = (signal.direction === "long" && !long) || (signal.direction === "short" && long);
+      return signal.direction === "flat" || opposite;
+    } catch (e) {
+      this.warnThrottled("shadow.ownExit", now, "仮想トレードの決済シグナルの評価に失敗 (取引は継続)", { strategyId: o.strategyId, symbol: o.symbol, error: redactedErrMsg(e) });
+      return undefined;
     }
   }
 
