@@ -72,11 +72,13 @@ describe("設定の解析", () => {
     expect(LIVE_UNSUPPORTED_MESSAGE).toBe("live の発注先は未対応です (Jupiter の実弾は次の段階で実装予定)");
   });
 
-  it("hub の時間足 = 資産クラスに合う戦略の時間足の和集合 + 1m (中長期の戦略の廃止で 1d は取らない)", () => {
+  it("hub の時間足 = 資産クラスに合う戦略の時間足の和集合 + 1m (1d は crypto の momentum_1d (日足) の分だけ)", () => {
     // meme (Jupiter のミームコイン): scalp_momentum_burst・scalp_pullback (1m/15m)・pullback_5m (5m/1h)・pullback_15m (15m/4h)・short_ema_trend・short_rsi_revert (15m)
     expect(hubTimeframesFor([{ assetClass: "meme" }], ALL_STRATEGIES)).toEqual(["1m", "5m", "15m", "1h", "4h"]);
-    expect(hubTimeframesFor([{ assetClass: "crypto" }], ALL_STRATEGIES)).toEqual(["1m", "5m", "15m", "1h", "4h"]);
-    expect(hubTimeframesFor([{ assetClass: "crypto" }, { assetClass: "meme" }], ALL_STRATEGIES)).toEqual(["1m", "5m", "15m", "1h", "4h"]);
+    expect(hubTimeframesFor([{ assetClass: "crypto" }], ALL_STRATEGIES)).toEqual(["1m", "5m", "15m", "1h", "4h", "1d"]);
+    expect(hubTimeframesFor([{ assetClass: "crypto" }, { assetClass: "meme" }], ALL_STRATEGIES)).toEqual(["1m", "5m", "15m", "1h", "4h", "1d"]);
+    // momentum_1d を除けば 1d は取らない (以前と同じ)
+    expect(hubTimeframesFor([{ assetClass: "crypto" }], ALL_STRATEGIES.filter((s) => s.id !== "momentum_1d"))).toEqual(["1m", "5m", "15m", "1h", "4h"]);
     // 廃止したクラス (古い銘柄定義) に合う戦略は無い
     expect(hubTimeframesFor([{ assetClass: "fx" as never }], ALL_STRATEGIES)).toEqual(["1m"]);
   });
@@ -126,7 +128,7 @@ describe("buildRuntime", () => {
     expect(rt.instruments.map((i) => i.symbol)).toEqual(["BTC/USDT", "PEPE/USDT"]);
     expect(rt.feeds).toHaveLength(1);
     expect(rt.feeds[0]).toBeInstanceOf(ClosedCandleCacheFeed);
-    // 1d は相場構造のフィルター (既定で mid_trend_follow を対象にする) の 4h の上位足 (MTF)
+    // 1d は momentum_1d (日足) と、相場構造のフィルター (既定で mid_trend_follow を対象にする) の 4h の上位足 (MTF)
     expect(rt.timeframes).toEqual(["1m", "5m", "15m", "1h", "4h", "1d"]);
     expect(rt.brokerSet.paper).toBeInstanceOf(PaperBroker);
     expect(rt.ai).toBeUndefined();

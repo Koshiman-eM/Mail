@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { legacyDefaultWarnings, loadConfig, removedEnvWarnings, type AppConfig } from "./appConfig";
+import { legacyDefaultWarnings, loadConfig, newObserveOnlyCandidateWarnings, removedEnvWarnings, type AppConfig } from "./appConfig";
 import type { Instrument, MarketDataFeed, Store, TradeRecord } from "@trading/core/core/types";
 import { isLoopbackHost, startDashboard, type DashboardServer } from "@trading/core/dashboard/server";
 import {
@@ -376,6 +376,7 @@ export function configCompatWarnings(c: AppConfig, rawEnv: Record<string, string
   }
   for (const w of removedEnvWarnings(rawEnv)) warn.push(`警告: ${w}`);
   for (const w of legacyDefaultWarnings(rawEnv)) warn.push(`注意: ${w}`);
+  for (const w of newObserveOnlyCandidateWarnings(rawEnv)) warn.push(`注意: ${w}`);
   const ids = ALL_STRATEGIES.map((x) => x.id);
   for (const w of observeOnlyWarnings("OBSERVE_ONLY_STRATEGIES", c.env.OBSERVE_ONLY_STRATEGIES ?? [], ids)) warn.push(`警告: ${w}`);
   return warn;
@@ -542,6 +543,7 @@ async function cmdRun(io: Io): Promise<number> {
   m.warn.forEach((l) => io.err(l));
   for (const w of removedEnvWarnings(process.env)) io.err(`警告: ${w}`);
   for (const w of legacyDefaultWarnings(process.env)) io.err(`注意: ${w}`);
+  for (const w of newObserveOnlyCandidateWarnings(process.env)) io.err(`注意: ${w}`);
   const synDb = syntheticDbSwitchWarning(config, process.env);
   if (synDb) io.err(`警告: ${synDb}`);
   io.out(venuesLine(config));
@@ -654,11 +656,11 @@ async function cmdSimulate(flags: ParsedArgs["flags"], io: Io): Promise<number> 
   const a = parseSimulateArgs(flags);
   const label = a.days > 0 ? `${a.days} 日${a.hours ? ` + ${a.hours} 時間` : ""}` : `${a.hours} 時間`;
   io.out(`シミュレーション開始: ${label} / 刻み ${a.stepMs / 1000} 秒 / シード ${a.seed} / DB ${a.db}`);
-  // simulate は OBSERVE_ONLY_STRATEGIES が未指定なら 2026-12 の方針の前の既定 (スキャルピング・短期も発注する) で動かす
+  // simulate は OBSERVE_ONLY_STRATEGIES が未指定なら 2026-12 の方針の前の既定 (スキャルピング・短期も発注する。新しい候補は観測専用) で動かす
   const observe = formatObserveOnly(parseObserveOnly(simulationLoadConfig(process.env).env.OBSERVE_ONLY_STRATEGIES ?? []));
   io.out(
     process.env.OBSERVE_ONLY_STRATEGIES === undefined
-      ? `${observe} (simulate の既定 = 2026-12 の方針の前の ${SIMULATION_OBSERVE_ONLY}。運用の既定は trend_4h 以外すべて観測専用)`
+      ? `${observe} (simulate の既定 = 2026-12 の方針の前の既定 + 新しい候補の観測専用 ${SIMULATION_OBSERVE_ONLY}。運用の既定は trend_4h 以外すべて観測専用)`
       : observe,
   );
   const { report } = await runSimulation({

@@ -132,7 +132,7 @@ describe("エンジン (paper): 決済を自分で管理する戦略", () => {
 });
 
 describe("status: 決済を自分で管理する戦略の表示", () => {
-  it("戦略一覧の trend_4h・mid_trend_follow に「自前の決済 (…)」を出し、ほかの戦略には出さない", async () => {
+  it("戦略一覧の中期の戦略 (trend_4h・mid_trend_follow・trend_4h_filter・momentum_1d) に「自前の決済 (…)」を出し、ほかの戦略には出さない", async () => {
     const { strategyStatusLines, OWN_EXIT_TAG } = await import("../src/cli");
     const lines = strategyStatusLines(loadConfig({ NODE_ENV: "test", DB_PATH: "memory" }));
     expect(OWN_EXIT_TAG).toBe("自前の決済 (建値ストップ・転換で決済・読みの管理・最大保有の上限は適用しない)");
@@ -143,7 +143,11 @@ describe("status: 決済を自分で管理する戦略の表示", () => {
     const mid = lines.find((l) => l.includes("[mid_trend_follow]"))!;
     expect(mid).toContain("中期・EMA+MACD トレンド (4 時間足) [mid_trend_follow] / 中期");
     expect(mid).toContain(OWN_EXIT_TAG);
-    expect(lines.filter((l) => l.includes(OWN_EXIT_TAG))).toHaveLength(2);
-    expect(lines[0]).toContain("13 本");
+    // 新しい候補 (trend_4h_filter・momentum_1d) も自前の決済
+    expect(lines.find((l) => l.includes("[trend_4h_filter]"))).toContain("中期・ブレイクアウト トレンド (4 時間足・長期線フィルター) [trend_4h_filter] / 中期");
+    expect(lines.find((l) => l.includes("[momentum_1d]"))).toContain("中期・モメンタム (日足) [momentum_1d] / 中期");
+    for (const id of ["trend_4h_filter", "momentum_1d"]) expect(lines.find((l) => l.includes(`[${id}]`))).toContain(OWN_EXIT_TAG);
+    expect(lines.filter((l) => l.includes(OWN_EXIT_TAG))).toHaveLength(4);
+    expect(lines[0]).toContain("15 本");
   });
 });

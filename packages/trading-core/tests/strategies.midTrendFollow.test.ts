@@ -145,7 +145,7 @@ function resume(sign: 1 | -1): Candle[] {
 describe("mid_trend_follow: 登録と既定値 (廃止前と同じ id・パラメータ)", () => {
   it("中期・crypto だけ・4 時間足・上昇 / 下降トレンド・managesOwnExit。パラメータと範囲は廃止前と同一", () => {
     expect(getStrategy("mid_trend_follow")).toBe(midTrendFollow);
-    expect(ALL_STRATEGIES).toHaveLength(13);
+    expect(ALL_STRATEGIES).toHaveLength(15);
     expect(midTrendFollow).toMatchObject({
       id: "mid_trend_follow", horizon: "mid", assetClasses: ["crypto"], regimes: ["trend_up", "trend_down"], primaryTimeframe: "4h", timeframes: ["4h"],
       warmup: 80, managesOwnExit: true,

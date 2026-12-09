@@ -1,7 +1,7 @@
 /**
  * trader の simulate: コアの runSimulation (src/engine/simulate.ts) に、trader の設定 (VENUES=synthetic・WATCHLIST なし) と
  * buildRuntime (合成フィード) を渡す。
- * 観測専用 (OBSERVE_ONLY_STRATEGIES) は、環境変数 (.env を含む) で指定していなければ SIMULATION_OBSERVE_ONLY (2026-12 の方針の前の既定) を使う。
+ * 観測専用 (OBSERVE_ONLY_STRATEGIES) は、環境変数 (.env を含む) で指定していなければ SIMULATION_OBSERVE_ONLY (2026-12 の方針の前の既定 + 新しい候補 (trend_4h_filter・momentum_1d) は観測専用) を使う。
  * simulate はエンジン全体 (スキャルピング・短期の戦略を含む) を合成データで動かすためのもので、運用の既定 (trend_4h 以外は観測専用) にすると
  * ほぼ発注しなくなるため。指定していればその値 (空文字を含む)
  */
@@ -16,9 +16,9 @@ export * from "@trading/core/engine/simulate";
 
 /**
  * simulate の観測専用の既定 (環境変数で OBSERVE_ONLY_STRATEGIES を指定していないとき)。2026-12 の方針 (trend_4h だけ取引) の前の既定で、
- * スキャルピング・短期の戦略も発注させる
+ * スキャルピング・短期の戦略も発注させる。新しい候補 (trend_4h_filter・momentum_1d) は simulate でも観測専用 (コアの既定と同じ)
  */
-export const SIMULATION_OBSERVE_ONLY = "scalp_rebound,short_ema_trend:meme,mid_trend_follow";
+export const SIMULATION_OBSERVE_ONLY = "scalp_rebound,short_ema_trend:meme,mid_trend_follow,trend_4h_filter,momentum_1d";
 
 /** simulate の設定の読み込み: OBSERVE_ONLY_STRATEGIES が未指定 (undefined) なら SIMULATION_OBSERVE_ONLY */
 export function simulationLoadConfig(env: Record<string, string | undefined>): AppConfig {

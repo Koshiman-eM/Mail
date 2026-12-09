@@ -4,6 +4,7 @@
  * 使う資産クラスは crypto・meme。実弾の二重ロック・リスク上限などのコアの環境変数はここで定義しない (再定義すると例外)。
  */
 import { defineAppConfig, envHelpers, type AppConfig as CoreAppConfig, type CoreEnv } from "@trading/core/core/config";
+import { isObserveOnly, parseObserveOnly } from "@trading/core/strategies/observeOnly";
 
 export * from "@trading/core/core/config";
 
@@ -96,6 +97,9 @@ export const TRADER_DEFAULT_OBSERVE_ONLY = [
   "short_rsi_revert",
   "short_breakout",
   "mid_trend_follow",
+  // 新しい候補 (研究の検証は通ったが、運用の仮想トレードで確かめるまで観測専用。CLAUDE.md の「新しい戦略の候補 (観測専用)」)
+  "trend_4h_filter",
+  "momentum_1d",
 ].join(",");
 
 const definition = defineAppConfig({
@@ -167,4 +171,28 @@ export function legacyDefaultWarnings(source: Record<string, string | undefined>
     );
   }
   return out;
+}
+
+/** 新しく足した候補の戦略 (観測専用から始める)。.env の OBSERVE_ONLY_STRATEGIES に無ければ知らせる (newObserveOnlyCandidateWarnings) */
+const NEW_OBSERVE_ONLY_CANDIDATES: readonly string[] = ["trend_4h_filter", "momentum_1d"];
+
+/**
+ * .env で OBSERVE_ONLY_STRATEGIES を明示していて、新しい候補 (trend_4h_filter・momentum_1d) が観測専用になっていなければ知らせる。
+ * そのままでは候補が paper で発注し、同じ銘柄の trend_4h の新規エントリーを最大 365 日ふさぎうる。
+ * 一覧の解釈はエンジンと同じ (カンマ区切り・前後の空白は無視・parseObserveOnly)。`<id>:<class>` は trader のすべての資産クラス
+ * (crypto・meme) を覆うときだけ観測専用とみなす (`momentum_1d:meme` だけなら crypto は発注するので知らせる)。
+ * 未設定 (既定を使う)・空文字 (観測専用を意図して無くした) なら知らせない。status と run の起動時に出す (起動は止めない)
+ */
+export function newObserveOnlyCandidateWarnings(source: Record<string, string | undefined>): string[] {
+  const raw = source.OBSERVE_ONLY_STRATEGIES;
+  if (raw === undefined || raw.trim() === "") return [];
+  const entries = [...new Set(raw.split(",").map((x) => x.trim()).filter(Boolean))];
+  const rules = parseObserveOnly(entries, TRADER_ASSET_CLASSES);
+  const missing = NEW_OBSERVE_ONLY_CANDIDATES.filter((id) => !TRADER_ASSET_CLASSES.every((c) => isObserveOnly(rules, id, c)));
+  if (missing.length === 0) return [];
+  return [
+    `.env の OBSERVE_ONLY_STRATEGIES に新しい候補の戦略 ${missing.join(", ")} が (すべての資産クラスで) 入っていません。` +
+      "新しい候補は観測専用から始める戦略で、このままでは paper で発注し、同じ銘柄の trend_4h の新規エントリーを長くふさぐことがあります。" +
+      `観測専用にするなら OBSERVE_ONLY_STRATEGIES に ${missing.join(",")} を足すか、.env からこの行を消して既定を使ってください`,
+  ];
 }

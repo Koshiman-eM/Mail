@@ -4,12 +4,14 @@ import { scalpMicro } from "./scalpMicro";
 import { scalpRebound } from "./scalpRebound";
 import { pullback15m, pullback5m, scalpPullback } from "./scalpPullback";
 import { shortBreakout, shortEmaTrend, shortRsiRevert } from "./short";
-import { trend4h } from "./trend";
+import { trend4h, trend4hFilter } from "./trend";
 import { midTrendFollow } from "./mid";
+import { momentum1d } from "./momentum";
 import { applyStructure, type StructureSettings } from "../structure/settings";
 
 /**
- * 全戦略 (登録順 = スキャルピング → 短期 → 中期)。中期は trend_4h と、廃止から戻した mid_trend_follow (同じ id で学習データを引き継ぐ)。
+ * 全戦略 (登録順 = スキャルピング → 短期 → 中期)。中期は trend_4h と、廃止から戻した mid_trend_follow (同じ id で学習データを引き継ぐ)、
+ * 新しい候補の trend_4h_filter (trend_4h + 長期線フィルター) と momentum_1d (日足のモメンタム。買いだけ)。新しい 2 つは既定で観測専用。
  * 廃止した戦略 (長期・ミーム) は src/strategies/retired.ts (保有中の建玉・学習データ・古い .env の互換のための情報だけ)
  */
 export const ALL_STRATEGIES: readonly Strategy[] = [
@@ -26,6 +28,8 @@ export const ALL_STRATEGIES: readonly Strategy[] = [
   pullback15m,
   trend4h,
   midTrendFollow,
+  trend4hFilter,
+  momentum1d,
 ];
 
 /**

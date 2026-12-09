@@ -103,16 +103,16 @@ describe("エンジン: 観測専用の戦略", () => {
     }
   });
 
-  it("以前の既定 (LEGACY_OBSERVE_ONLY) を明示すれば scalp_rebound と mid_trend_follow だけ観測専用 (short_ema_trend は meme だけ)", async () => {
+  it("以前の既定 (LEGACY_OBSERVE_ONLY) を明示すれば scalp_rebound と mid_trend_follow と新しい候補 (trend_4h_filter・momentum_1d) だけ観測専用 (short_ema_trend は meme だけ)", async () => {
     const { rt, run } = await setup([buyer("scalp_rebound")], { OBSERVE_ONLY_STRATEGIES: LEGACY_OBSERVE_ONLY });
     expect(await run(START, START + 3 * MIN)).toBe(0);
     const open = rt.engine.shadow!.list();
     expect(open).toHaveLength(1);
     expect(open[0].reason).toBe("observe_only");
-    {
-      const { rt: rm, run: r } = await setup([buyer("mid_trend_follow")], { OBSERVE_ONLY_STRATEGIES: LEGACY_OBSERVE_ONLY });
-      expect(await r(START, START + 3 * MIN)).toBe(0);
-      expect(rm.engine.shadow!.list()[0]?.reason).toBe("observe_only");
+    for (const id of ["mid_trend_follow", "trend_4h_filter", "momentum_1d"]) {
+      const { rt: rm, run: r } = await setup([buyer(id)], { OBSERVE_ONLY_STRATEGIES: LEGACY_OBSERVE_ONLY });
+      expect(await r(START, START + 3 * MIN), id).toBe(0);
+      expect(rm.engine.shadow!.list()[0]?.reason, id).toBe("observe_only");
     }
     for (const id of ["short_ema_trend", "long_momentum"]) {
       const { run: r } = await setup([buyer(id)], { OBSERVE_ONLY_STRATEGIES: LEGACY_OBSERVE_ONLY });
