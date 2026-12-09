@@ -31,7 +31,16 @@
  *   (hub は全戦略の時間足と転換で決済の時間足を持つので、1m 以外もリサンプルしない)。その時間足の足が無い・エントリーより新しい足しか無いときは判定しない。
  *   損切り・利確・読みの管理 (ティックごと) が先。reversalTf の無い古い記録・無効のときは従来どおり。
  * - 決済を自分で管理する戦略 (options.managesOwnExit が true を返す戦略 id。Strategy.managesOwnExit = trend_4h・mid_trend_follow・trend_4h_filter・momentum_1d): 実際の建玉と同じく
- *   読みの管理・転換で決済・建値ストップを使わない (損切り・利確・maxHoldMs の時間切れだけ。戦略の決済シグナルは仮想トレードでは再現しない)。
+ *   読みの管理・転換で決済・建値ストップ・高値追従ストップを使わない (損切り・利確・maxHoldMs の時間切れと、持ち主の戦略の決済シグナル)。
+ *   決済シグナル: 記録時に持ち主の戦略の主時間足 (ownExitTimeframe → ownExitTf) を保存し、その時間足の新しい確定足ごとに 1 回、
+ *   エントリーの後に確定した足 (足の開始 + 足の幅 > エントリー時刻。エントリーのシグナルを出した足やそれ以前の足では判定しない) だけで、
+ *   呼び出し側 (engine) の exitSignalOf (持ち主の戦略を仮の建玉で評価する。flat・逆方向なら true) を呼ぶ。true なら決済する
+ *   (理由 signal、約定は時間切れと同じ 決済側の気配 ∓ 約定ずれ)。損切り・利確・時間切れが先 (同じ判定で該当したら決済シグナルは評価しない)。
+ *   exitSignalOf が undefined (評価できない) を返したらその足を判定済みにせず次の判定で取り直す。記録には ownExitReplay: "full" を残す。
+ *   古い規則で記録した未決済 (ownExitTf の無いもの) は update の ownExitTimeframeOf で時間足を引き継ぎ、途中から再現する (ownExitReplay: "partial")。
+ *   exitSignalOf を渡さない呼び出しでは従来どおり (損切り・利確・時間切れだけ。引き継ぎもしない)。
+ *   残る違い: 仮想トレードは同じ銘柄で方向別・戦略別に同時に持てる (実際は 1 銘柄 1 建玉)、標準のトレーリング (trailingStopPct) は追わない、
+ *   決済の約定は決済側の気配 ∓ 約定ずれの見積もり。
  * - 建値ストップ (options.breakeven の triggerR > 0。src/engine/breakeven.ts): 実際の建玉と同じ規則。気配の仲値が entryMid から
  *   triggerR × 1R 有利に動いたら、保護ストップを往復コスト込みの建値 (エントリーの約定 (仲値 ± 半スプレッド ± 約定ずれ)・
  *   往復の手数料・発動時の半スプレッド) へ引き上げる (breakevenArmedAt / breakevenStop。一度上げたら戻さない)。
@@ -87,7 +96,9 @@ export interface ShadowOptions {
   holdingCostMode?: TradingMode;
   /**
    * 戦略 id の持ち主が決済を自分で管理するか (Strategy.managesOwnExit。engine が渡す)。true の仮想トレードは
-   * 読みの管理・転換で決済・建値ストップ・高値追従ストップを使わない (損切り・利確・maxHoldMs の時間切れは従来どおり)。省略時は従来どおり
+   * 読みの管理・転換で決済・建値ストップ・高値追従ストップを使わない (損切り・利確・maxHoldMs の時間切れは従来どおり)。
+   * 記録時に ownExitTimeframe が渡され、update に exitSignalOf が渡されたときは持ち主の戦略の決済シグナルでも決済する (理由 signal。ファイル冒頭)。
+   * 省略時は従来どおり
    */
   managesOwnExit?: (strategyId: string) => boolean;
 }
@@ -128,6 +139,13 @@ export interface ShadowOpen extends Omit<ShadowTradeRecord, "exitTs" | "exitPric
   reversalTf?: Timeframe;
   /** 転換で決済を最後に判定した確定足の開始時刻 (確定足ごとに 1 回。決済の記録には残さない) */
   reversalBarTs?: number;
+  /**
+   * 持ち主の戦略の決済シグナルを判定する時間足 (持ち主の戦略の主時間足。決済を自分で管理する戦略だけ。決済の記録には残さない)。
+   * 古い規則で記録した未決済には無い (update の ownExitTimeframeOf で引き継ぐ)
+   */
+  ownExitTf?: Timeframe;
+  /** 持ち主の戦略の決済シグナルを最後に判定した確定足の開始時刻 (確定足ごとに 1 回。決済の記録には残さない) */
+  ownExitBarTs?: number;
 }
 
 /** 件数の記録 (捨てた理由別) */
@@ -157,6 +175,11 @@ export interface ShadowRecordInput {
   borrowRateDaily?: number;
   /** 転換で決済の判定に使う時間足 (REVERSAL_EXIT_TF で決めた時間足。省略時は転換で決済を判定しない) */
   exitTimeframe?: Timeframe;
+  /**
+   * 持ち主の戦略の主時間足 (決済を自分で管理する戦略の決済シグナルの判定に使う)。
+   * options.managesOwnExit が true の戦略のときだけ使い (ownExitTf・ownExitReplay: "full")、それ以外では無視する
+   */
+  ownExitTimeframe?: Timeframe;
 }
 
 /** 前回の判定以降の値幅 (1m 確定足の高値・安値。仲値ベース) */
@@ -367,6 +390,8 @@ export class ShadowTracker {
     const thesisMs = !ownExit && this.opts.thesis?.enabled === true ? resolveThesisMs(sig.expectedMs, sig.maxHoldMs) : undefined;
     // 転換で決済の時間足 (有効で戦略が対象のときだけ記録する)
     const reversalTf = !ownExit && input.exitTimeframe && TIMEFRAME_MS[input.exitTimeframe] && reversalAppliesTo(this.opts.reversal, sig.strategyId) ? input.exitTimeframe : undefined;
+    // 持ち主の戦略の決済シグナルの時間足 (決済を自分で管理する戦略だけ。それ以外は無視 = 従来と同じ記録)
+    const ownExitTf = ownExit && input.ownExitTimeframe && TIMEFRAME_MS[input.ownExitTimeframe] ? input.ownExitTimeframe : undefined;
     const o: ShadowOpen = {
       id: `sh_${now.toString(36)}_${randomUUID().slice(0, 8)}`,
       mode: this.mode,
@@ -397,6 +422,7 @@ export class ShadowTracker {
         ? { simulatedShort: true, borrowRateDaily: finite(input.borrowRateDaily) ? Math.max(0, input.borrowRateDaily) : 0 }
         : {}),
       ...(reversalTf ? { reversalTf } : {}),
+      ...(ownExitTf ? { ownExitTf, ownExitReplay: "full" as const } : {}),
     };
     this.open.push(o);
     this.keys.add(key);
@@ -414,7 +440,11 @@ export class ShadowTracker {
    * - 損切りは決済側 (買い: bid / 売り: ask) で判定。同じ判定で損切りと利確の両方に届きうる場合は損切りを先にする
    * - 損切りはストップ価格 (窓開けなら決済側の気配) に約定ずれを不利側に加えて約定。利確は指値。時間切れは決済側の気配 ∓ 約定ずれ
    * - rangeOf の 1m 確定足: エントリーした足も含める (不利側だけ。ファイル冒頭)
-   * - candlesOf: 転換で決済の判定に使う、その時間足の確定足 (昇順。最後が直近の確定足)。省略時は転換で決済を判定しない
+   * - candlesOf: 転換で決済・持ち主の戦略の決済シグナルの判定に使う、その時間足の確定足 (昇順。最後が直近の確定足)。省略時はどちらも判定しない
+   * - exitSignalOf: 決済を自分で管理する戦略の持ち主の戦略を仮の建玉で評価した結果 (true = 決済シグナル、false = 決済しない、
+   *   undefined = 評価できない → その足を判定済みにせず次の判定で取り直す)。例外は握りつぶして undefined 扱い。省略時は判定しない
+   * - ownExitTimeframeOf: 古い規則で記録した未決済 (ownExitTf が無い) の持ち主の戦略の主時間足。exitSignalOf もあり、時間足が返ったときだけ
+   *   引き継いで途中から再現する (ownExitReplay: "partial")
    * 決済したものを返す。kv への保存は変化があったときだけ (1 回)
    */
   update(
@@ -424,6 +454,8 @@ export class ShadowTracker {
       isWatched?: (symbol: string) => boolean;
       rangeOf?: (symbol: string, sinceTs: number) => PriceRange | undefined;
       candlesOf?: (symbol: string, tf: Timeframe) => readonly Candle[] | undefined;
+      exitSignalOf?: (o: Readonly<ShadowOpen>) => boolean | undefined;
+      ownExitTimeframeOf?: (strategyId: string) => Timeframe | undefined;
     } = {},
   ): ShadowTradeRecord[] {
     const closed: ShadowTradeRecord[] = [];
@@ -436,6 +468,19 @@ export class ShadowTracker {
         this.urgent = true;
         this.countersDirty = true;
         continue;
+      }
+      // 古い規則 (損切り・利確・時間切れだけ) で記録した、決済を自分で管理する戦略の未決済: 持ち主の戦略の主時間足を引き継いで途中から再現する
+      if (!o.ownExitTf && opts.exitSignalOf && opts.ownExitTimeframeOf && this.ownExit(o.strategyId)) {
+        try {
+          const tf = opts.ownExitTimeframeOf(o.strategyId);
+          if (tf && TIMEFRAME_MS[tf]) {
+            o.ownExitTf = tf;
+            o.ownExitReplay = "partial";
+            this.dirty = true;
+          }
+        } catch (e) {
+          this.onError?.("shadow.ownExit", e);
+        }
       }
       const q = quoteOf(o.symbol);
       if (!q || !(q.bid > 0) || !(q.ask >= q.bid)) {
@@ -481,9 +526,34 @@ export class ShadowTracker {
       } catch (e) {
         this.onError?.("shadow.candles", e);
       }
-      const key = () => `${o.mfeR}|${o.maeR}|${o.lastCandleTs ?? ""}|${o.thesisExtendedAt ?? ""}|${o.thesisPeak ?? ""}|${o.thesisStop ?? ""}|${o.breakevenStop ?? ""}|${o.rTrailPeakR ?? ""}`;
+      // 持ち主の戦略の決済シグナル: 持ち主の戦略の主時間足の確定足 (決済を自分で管理する戦略で、時間足を保存した仮想トレードだけ)
+      let ownExit: { candles: readonly Candle[]; check: () => boolean | undefined } | undefined;
+      const exitSignalOf = opts.exitSignalOf;
+      try {
+        if (o.ownExitTf && exitSignalOf && opts.candlesOf && this.ownExit(o.strategyId)) {
+          const candles = opts.candlesOf(o.symbol, o.ownExitTf);
+          if (candles && candles.length > 0) {
+            ownExit = {
+              candles,
+              check: () => {
+                try {
+                  const r = exitSignalOf(o);
+                  return r === true ? true : r === false ? false : undefined;
+                } catch (e) {
+                  this.onError?.("shadow.ownExit", e);
+                  return undefined;
+                }
+              },
+            };
+          }
+        }
+      } catch (e) {
+        this.onError?.("shadow.candles", e);
+      }
+      const key = () =>
+        `${o.mfeR}|${o.maeR}|${o.lastCandleTs ?? ""}|${o.thesisExtendedAt ?? ""}|${o.thesisPeak ?? ""}|${o.thesisStop ?? ""}|${o.breakevenStop ?? ""}|${o.rTrailPeakR ?? ""}|${o.ownExitBarTs ?? ""}`;
       const before = key();
-      const res = this.step(o, q, now, adverse, favorable, thesisFav, revCandles, breakevenRange, rTrailRange);
+      const res = this.step(o, q, now, adverse, favorable, thesisFav, revCandles, breakevenRange, rTrailRange, ownExit);
       if (!res) {
         if (before !== key()) this.dirty = true;
         keep.push(o);
@@ -514,11 +584,13 @@ export class ShadowTracker {
    * thesisFav: 延長した時刻以降に始まった足の値幅 (延長後の極値と、延長後の保護ストップの判定に使う)。
    * revCandles: 転換で決済の判定に使う時間足 (o.reversalTf) の確定足 (無ければ判定しない)。
    * breakevenRange: 建値ストップを発動した時刻以降に始まった足の値幅 (建値ストップの判定に使う)。
-   * rTrailRange: 高値追従ストップの極値を最後に更新した時刻以降に始まった足の値幅 (高値追従ストップの判定に使う)
+   * rTrailRange: 高値追従ストップの極値を最後に更新した時刻以降に始まった足の値幅 (高値追従ストップの判定に使う)。
+   * ownExit: 持ち主の戦略の決済シグナルの判定 (o.ownExitTf の確定足と、持ち主の戦略を仮の建玉で評価する関数。無ければ判定しない)
    */
   private step(
     o: ShadowOpen, q: Pick<Quote, "bid" | "ask">, now: number, adverse?: PriceRange, favorable?: PriceRange, thesisFav?: PriceRange,
     revCandles?: readonly Candle[], breakevenRange?: PriceRange, rTrailRange?: PriceRange,
+    ownExit?: { candles: readonly Candle[]; check: () => boolean | undefined },
   ): ShadowTradeRecord | undefined {
     const long = o.direction === "long";
     const dir = long ? 1 : -1;
@@ -640,6 +712,21 @@ export class ShadowTracker {
         }
       }
     }
+    // 持ち主の戦略の決済シグナル (決済を自分で管理する戦略。損切り・利確・時間切れの後)。持ち主の戦略の主時間足の新しい確定足ごとに 1 回、
+    // エントリーの後に確定した足だけで判定する (エントリーのシグナルを出した足・それ以前の足では判定しない)。
+    // flat・逆方向のシグナルなら決済側の気配 ∓ 約定ずれで決済。評価できなければ (undefined) 判定済みにせず次の判定で取り直す
+    if (!reason && o.ownExitTf && ownExit && ownExit.candles.length > 0 && this.ownExit(o.strategyId)) {
+      const tfMs = TIMEFRAME_MS[o.ownExitTf];
+      const last = ownExit.candles[ownExit.candles.length - 1];
+      if (tfMs && last.ts + tfMs > o.entryTs && o.ownExitBarTs !== last.ts) {
+        const r = ownExit.check();
+        if (r !== undefined) o.ownExitBarTs = last.ts;
+        if (r === true) {
+          reason = "signal";
+          exit = timeExit;
+        }
+      }
+    }
     if (!reason || !exit) {
       // 延長後の極値と保護ストップを進める (延長した時刻以降に始まった足と今の気配。次の判定のストップから効く)
       if (thesis && wasExtended) {
@@ -675,7 +762,7 @@ export class ShadowTracker {
     }
     const r = this.closeR(o, exit, now);
     const { risk: _risk, lastCandleTs: _l, mfeR, maeR, thesisPeak: _tp, thesisStop: _ts, reversalTf: _rt, reversalBarTs: _rb,
-      breakevenArmedAt: _ba, breakevenStop: _bs, rTrailPeakR: _rp, rTrailPeakAt: _ra, ...base } = o;
+      breakevenArmedAt: _ba, breakevenStop: _bs, rTrailPeakR: _rp, rTrailPeakAt: _ra, ownExitTf: _ot, ownExitBarTs: _ob, ...base } = o;
     return {
       ...base, exitTs: now, exitPrice: exit.fill, exitReason: reason, ...r, mfeR, maeR,
       ...(thesis ? { thesisOutcome: thesisOutcomeOf(reason, o.thesisExtendedAt !== undefined) } : {}),
@@ -763,6 +850,23 @@ export interface ShadowSummary {
   counters: ShadowCounters;
   /** 超短期 (MICRO_STRATEGY_IDS) の決済済み仮想トレードの戦略・見送り理由別の答え合わせ (戦略ごとに最後の行が "合計")。無ければ省略 */
   micro?: MicroObservationGroup[];
+  /**
+   * 決済を自分で管理する戦略の決済シグナルの再現の区分別 ("<戦略> / <区分>"。区分は OWN_EXIT_REPLAY_LABEL)。
+   * ownExitReplay の付いた記録が 1 件でもある戦略の全記録を集計する。該当が無ければ省略
+   */
+  byOwnExitReplay?: ShadowGroup[];
+}
+
+/** 決済シグナルの再現の区分の表示名 (ShadowTradeRecord.ownExitReplay) */
+export const OWN_EXIT_REPLAY_LABEL = {
+  full: "決済シグナルを再現",
+  partial: "途中から再現 (旧規則で記録)",
+  none: "再現なし (旧規則)",
+} as const;
+
+/** 記録の決済シグナルの再現の区分の表示名 */
+export function ownExitReplayLabel(replay: ShadowTradeRecord["ownExitReplay"]): string {
+  return replay === "full" ? OWN_EXIT_REPLAY_LABEL.full : replay === "partial" ? OWN_EXIT_REPLAY_LABEL.partial : OWN_EXIT_REPLAY_LABEL.none;
 }
 
 export interface MicroObservationGroup {
@@ -843,9 +947,9 @@ export function summarizeShadowTrades(
   records: readonly ShadowTradeRecord[],
   extra: { open?: number; counters?: ShadowCounters; since?: number; limitGroups?: number } = {},
 ): ShadowSummary {
-  const group = (keyOf: (t: ShadowTradeRecord) => string): ShadowGroup[] => {
+  const group = (keyOf: (t: ShadowTradeRecord) => string, list: readonly ShadowTradeRecord[] = records): ShadowGroup[] => {
     const m = new Map<string, ShadowGroup>();
-    for (const t of records) {
+    for (const t of list) {
       const k = keyOf(t);
       const g = m.get(k) ?? { key: k, n: 0, wins: 0, winRate: 0, avgNetR: 0, sumNetR: 0 };
       g.n++;
@@ -862,6 +966,9 @@ export function summarizeShadowTrades(
   const sum = records.reduce((s, t) => s + (finite(t.netR) ? t.netR : 0), 0);
   const exitReasons: Partial<Record<ShadowExitReason, number>> = {};
   for (const t of records) exitReasons[t.exitReason] = (exitReasons[t.exitReason] ?? 0) + 1;
+  // 決済シグナルの再現: 印の付いた記録が 1 件でもある戦略は、その戦略の全記録を区分別に (印なし = 旧規則も並べて比べる)
+  const replayIds = new Set(records.filter((t) => t.ownExitReplay !== undefined).map((t) => t.strategyId));
+  const replayRecords = replayIds.size > 0 ? records.filter((t) => replayIds.has(t.strategyId)) : [];
   return {
     ...(extra.since !== undefined ? { since: extra.since } : {}),
     closed: records.length,
@@ -876,6 +983,7 @@ export function summarizeShadowTrades(
     exitReasons,
     counters: extra.counters ?? emptyCounters(),
     ...(records.some((t) => MICRO_STRATEGY_IDS.includes(t.strategyId)) ? { micro: summarizeMicro(records) } : {}),
+    ...(replayRecords.length > 0 ? { byOwnExitReplay: group((t) => `${t.strategyId} / ${ownExitReplayLabel(t.ownExitReplay)}`, replayRecords) } : {}),
   };
 }
 

@@ -366,7 +366,10 @@ export interface Strategy {
    * isHoldLimitedHorizon による観測専用の扱いもしない)。
    * 掛けるもの: 当初の損切り、シグナルの利確・標準のトレーリング (trailingStopPct)、戦略自身の決済シグナル (シャンデリア・チャネル割れ・EMA の逆転)、戦略の maxHoldBars の時間切れ、RiskManager
    * (日次損失・ドローダウンのキルスイッチ・上限) と新規エントリーのすべての判定。
-   * エンジン・バックテスト・パラメータ検証・仮想トレードで同じ。復元した建玉は持ち主の戦略を id で引く (未知・廃止した id は従来どおり)
+   * エンジン・バックテスト・パラメータ検証・仮想トレードで同じ。復元した建玉は持ち主の戦略を id で引く (未知・廃止した id は従来どおり)。
+   * 仮想トレードでは、エンジンが持ち主の戦略を仮の建玉 (PositionView) で評価し、エントリー後に確定した主時間足ごとに 1 回、
+   * 決済シグナル (flat・逆方向) が出たら決済する (理由 signal。ShadowTradeRecord.ownExitReplay)。
+   * 標準のトレーリング (trailingStopPct) は仮想トレードでは従来どおり追わない
    */
   managesOwnExit?: true;
   /** 純粋関数。副作用なし・同じ入力なら同じ出力 */
@@ -781,10 +784,11 @@ export interface SourceReliability {
 
 /**
  * 仮想トレードの決済理由。unwatched は監視をやめたため捨てたもの (学習には使わない)。
- * trailing・thesis_* は読みの管理 (延長後の建値・トレーリング、途中・期限での読み外れ、延長の上限)。reversal は転換で決済
+ * trailing・thesis_* は読みの管理 (延長後の建値・トレーリング、途中・期限での読み外れ、延長の上限)。reversal は転換で決済。
+ * signal は決済を自分で管理する戦略 (Strategy.managesOwnExit) の持ち主の戦略の決済シグナル (flat・逆方向。取引の ExitReason の signal と同じ名前)
  */
 export type ShadowExitReason =
-  | "stop" | "take_profit" | "time" | "unwatched" | "trailing" | "thesis_failed" | "thesis_timeout" | "thesis_cap" | "reversal";
+  | "stop" | "take_profit" | "time" | "unwatched" | "trailing" | "thesis_failed" | "thesis_timeout" | "thesis_cap" | "reversal" | "signal";
 
 /**
  * 見送ったシグナルの仮想トレード (決済済み)。R は統計値なので number。
@@ -844,6 +848,13 @@ export interface ShadowTradeRecord {
   thesisExtendedAt?: number;
   thesisNetRAtDeadline?: number;
   thesisOutcome?: "failed_early" | "timeout" | "extended" | "none";
+  /**
+   * 決済を自分で管理する戦略 (Strategy.managesOwnExit) の決済シグナルを再現したか (決済理由に関係なく残す。古い記録・対象外の戦略には無い)。
+   * - "full": エントリーから再現した (持ち主の戦略の決済シグナルで決済する規則で記録した)
+   * - "partial": 古い規則 (損切り・利確・時間切れだけ) で記録した未決済を、更新後に途中から再現した
+   * - 無し: 再現していない (更新前の記録・managesOwnExit でない戦略)
+   */
+  ownExitReplay?: "full" | "partial";
 }
 
 export interface ShadowTradeFilter {

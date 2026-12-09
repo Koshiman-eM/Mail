@@ -649,6 +649,14 @@ export function renderShadow(s: ShadowSummary | undefined, opts: { limit?: numbe
   if (s.bySide && s.bySide.some((g) => g.key === SIMULATED_SHORT_LABEL)) out.push(shadowGroupTable("方向", s.bySide, limit), "");
   out.push(shadowGroupTable("見送り理由", s.byReason, limit));
   out.push("", shadowGroupTable("戦略", s.byStrategy, limit, strategyLabel));
+  if (s.byOwnExitReplay && s.byOwnExitReplay.length > 0) {
+    // 決済を自分で管理する戦略: 持ち主の戦略の決済シグナル (決済理由 signal) で決済する規則で記録したものと、旧規則の記録を分けて見る
+    const replayLabel = (key: string) => {
+      const i = key.indexOf(" / ");
+      return i < 0 ? key : `${strategyLabel(key.slice(0, i))} / ${key.slice(i + 3)}`;
+    };
+    out.push("", "  決済シグナルの再現 (決済を自分で管理する戦略)", shadowGroupTable("戦略 / 区分", s.byOwnExitReplay, limit, replayLabel));
+  }
   if (s.micro && s.micro.some((g) => g.n > 0)) {
     out.push(
       "",
