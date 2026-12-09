@@ -1,8 +1,8 @@
 // 直近の取引を 1 件ずつ表示する (読み取り専用)。方向感の誤りの切り分け用。
 // 使い方: node scripts/diagTrades.mjs [件数 (既定 40)] [DBパス]
-import { DatabaseSync } from "node:sqlite";
+import { DEFAULT_DB, openDbAt } from "./lib/diag.mjs";
 const n = Number(process.argv[2] ?? 40);
-const db = new DatabaseSync(process.argv[3] ?? "./data/trader.db", { readOnly: true });
+const db = openDbAt(process.argv[3] ?? DEFAULT_DB);
 const rows = db.prepare("SELECT data FROM trades WHERE mode='paper' ORDER BY exitTs DESC LIMIT ?").all(n);
 const attr = db.prepare("SELECT data FROM attributions WHERE tradeId=?");
 const bp = (x) => (Number.isFinite(x) ? (x * 1e4).toFixed(0) : "-");

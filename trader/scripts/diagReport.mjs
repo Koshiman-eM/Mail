@@ -1,18 +1,11 @@
 // 成績の原因分析 (読み取り専用。DB を書き換えない)。
 // 使い方: node scripts/diagReport.mjs [--all | --days N] [--db ./data/trader.db]
 //   既定は paper の最新の口座リセット以降。R はすべて当初リスク (|建値 − 当初ストップ|) 比。
-import { DatabaseSync } from "node:sqlite";
+import { avgFinite as avg, fxSpaced as f, lpad, makeOpt, openDb, pad, pct, readKv, sumFinite as sum, loadPaperTrades } from "./lib/diag.mjs";
 
 const args = process.argv.slice(2);
-const opt = (name) => {
-  const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : undefined;
-};
-const db = new DatabaseSync(opt("--db") ?? "./data/trader.db", { readOnly: true });
-const kv = (k) => {
-  const r = db.prepare("SELECT value FROM kv WHERE key=?").get(k);
-  return r ? JSON.parse(r.value) : undefined;
-};
+const opt = makeOpt(args);
+const db = openDb(args);
 
 let since = 0;
 let label = "全期間";
@@ -20,7 +13,7 @@ if (opt("--days")) {
   since = Date.now() - Number(opt("--days")) * 86400e3;
   label = `直近 ${opt("--days")} 日`;
 } else if (!args.includes("--all")) {
-  const resets = kv("paper:resets") ?? [];
+  const resets = readKv(db, "paper:resets") ?? [];
   const last = resets.reduce((a, b) => (!a || b.at >= a.at ? b : a), undefined);
   if (last) {
     since = last.at;
@@ -29,27 +22,9 @@ if (opt("--days")) {
 }
 
 const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : NaN);
-const avg = (a) => {
-  const v = a.filter(Number.isFinite);
-  return v.length ? v.reduce((s, x) => s + x, 0) / v.length : NaN;
-};
-const sum = (a) => a.filter(Number.isFinite).reduce((s, x) => s + x, 0);
-const f = (x, d = 2) => (Number.isFinite(x) ? (x >= 0 ? " " : "") + x.toFixed(d) : "   -");
-const pct = (x) => (Number.isFinite(x) ? (x * 100).toFixed(0) + "%" : "-");
-const pad = (s, n) => {
-  s = String(s);
-  let w = 0;
-  for (const ch of s) w += ch.charCodeAt(0) > 0xff ? 2 : 1;
-  return s + " ".repeat(Math.max(0, n - w));
-};
-const lpad = (s, n) => " ".repeat(Math.max(0, n - String(s).length)) + s;
 
 // ───────── 取引 ─────────
-const trades = db
-  .prepare("SELECT data FROM trades WHERE mode='paper' AND exitTs>=? ORDER BY exitTs")
-  .all(since)
-  .map((r) => JSON.parse(r.data))
-  .filter((t) => !t.learningExcluded);
+const trades = loadPaperTrades(db, since);
 
 const enrich = (t) => {
   const dir = t.direction === "long" ? 1 : -1;

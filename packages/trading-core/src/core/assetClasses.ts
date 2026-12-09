@@ -114,11 +114,6 @@ export function enabledAssetClasses(): readonly AssetClass[] {
   return enabled;
 }
 
-/** アプリが資産クラスを選んだか (未設定なら語彙の全部が有効) */
-export function assetClassesConfigured(): boolean {
-  return configured;
-}
-
 /**
  * アプリが使う資産クラスを決める (設定の定義から 1 回だけ呼ぶ)。同じ組なら何度呼んでもよい。
  * 1 つのプロセスで別の組に変えようとしたら例外 (2 つのアプリの設定を混ぜない)

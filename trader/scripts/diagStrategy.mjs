@@ -1,28 +1,17 @@
 // 指定した戦略の過去の成績 (実取引と仮想トレード) をまとめる (読み取り専用。DB を書き換えない)。
 // 廃止した戦略 (mid_trend_follow・long_momentum など) の記録も DB に残っているので見られる。
 // 使い方: node scripts/diagStrategy.mjs mid_trend_follow [long_momentum ...] [--db ./data/trader.db]
-import { DatabaseSync } from "node:sqlite";
+import { avg, day, fin, fx, openDb, pct, pf } from "./lib/diag.mjs";
 
 const args = process.argv.slice(2);
 const dbIdx = args.indexOf("--db");
-const dbPath = dbIdx >= 0 ? args[dbIdx + 1] : "./data/trader.db";
 const ids = args.filter((a, i) => !a.startsWith("--") && !(dbIdx >= 0 && i === dbIdx + 1));
 if (!ids.length) {
   console.log("使い方: node scripts/diagStrategy.mjs <戦略 id> [<戦略 id> ...] [--db パス]");
   process.exit(1);
 }
-const db = new DatabaseSync(dbPath, { readOnly: true });
+const db = openDb(args);
 
-const fin = (x) => typeof x === "number" && Number.isFinite(x);
-const avg = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN);
-const fx = (x, d = 2) => (fin(x) ? (x >= 0 ? "+" : "") + x.toFixed(d) : "-");
-const pct = (x) => (fin(x) ? (x * 100).toFixed(0) + "%" : "-");
-const pf = (rs) => {
-  const g = rs.filter((r) => r > 0).reduce((s, r) => s + r, 0);
-  const l = -rs.filter((r) => r < 0).reduce((s, r) => s + r, 0);
-  return l > 0 ? (g / l).toFixed(2) : g > 0 ? "∞" : "-";
-};
-const day = (ts) => new Date(ts).toISOString().slice(0, 10);
 const summary = (rs) => `${rs.length} 件 / 勝率 ${pct(rs.filter((r) => r > 0).length / rs.length)} / 平均 ${fx(avg(rs))}R / 合計 ${fx(rs.reduce((s, r) => s + r, 0), 1)}R / PF ${pf(rs)}`;
 const groupPrint = (rows, keyFn, title) => {
   const m = new Map();

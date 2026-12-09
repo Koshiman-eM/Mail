@@ -1,6 +1,6 @@
 // 取引が出ない原因の切り分け (読み取り専用)。使い方: node scripts/diagNoTrades.mjs [DBパス]
-import { DatabaseSync } from "node:sqlite";
-const db = new DatabaseSync(process.argv[2] ?? "./data/trader.db", { readOnly: true });
+import { DEFAULT_DB, openDbAt } from "./lib/diag.mjs";
+const db = openDbAt(process.argv[2] ?? DEFAULT_DB);
 const since = Date.now() - 8 * 3600e3;
 const q = (s, ...a) => db.prepare(s).all(...a);
 console.log("== 直近8hの audit 種別 ==");

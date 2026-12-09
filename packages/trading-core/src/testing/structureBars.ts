@@ -21,6 +21,3 @@ export function path(...points: number[]): number[] {
   }
   return out;
 }
-
-/** 添字 (価格の列で最初に x になった位置) */
-export const indexOfPrice = (prices: readonly number[], x: number, from = 0): number => prices.indexOf(x, from);

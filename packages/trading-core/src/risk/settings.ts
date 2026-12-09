@@ -231,7 +231,6 @@ export const riskSettingsRequestSchema = () => z.discriminatedUnion("action", [
     acknowledgeDrawdown: z.boolean().optional(),
   }),
 ]);
-export type RiskSettingsRequest = z.infer<ReturnType<typeof riskSettingsRequestSchema>>;
 
 /** 現在のリスク状態 (判定用)。不明な値は undefined */
 export interface RiskMetrics {

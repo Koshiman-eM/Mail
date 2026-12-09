@@ -11,23 +11,18 @@
 //   - 損切り幅 % = |基準価格 − 損切り| / 基準価格 … 大きいほど ATR が膨らんだ局面 (急騰の後)
 //   - 押し安値までの距離 = (基準価格 − 押し安値) / ATR (構造フィルターの記録がある取引だけ)
 //   - ボラのパーセンタイル (regime.volatilityPercentile) / ADX / +DI − −DI
-import { DatabaseSync } from "node:sqlite";
+import { avg, fin, fxPlain as fx, makeOpt, openDb, pct, readKv } from "./lib/diag.mjs";
 
 const args = process.argv.slice(2);
-const opt = (name) => {
-  const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : undefined;
-};
+const opt = makeOpt(args);
 const strategy = opt("--strategy") ?? "short_ema_trend";
-const db = new DatabaseSync(opt("--db") ?? "./data/trader.db", { readOnly: true });
+const db = openDb(args);
 let since = 0;
 if (args.includes("--since-reset")) {
-  const r = db.prepare("SELECT value FROM kv WHERE key='paper:resets'").get();
-  const resets = r ? JSON.parse(r.value) : [];
+  const resets = readKv(db, "paper:resets") ?? [];
   since = resets.reduce((m, x) => Math.max(m, x.at ?? 0), 0);
 }
 
-const fin = (x) => typeof x === "number" && Number.isFinite(x);
 const rows = [];
 for (const r of db.prepare("SELECT data FROM trades WHERE mode='paper' AND strategyId=? AND exitTs>=? ORDER BY entryTs").all(strategy, since)) {
   const t = JSON.parse(r.data);
@@ -53,10 +48,6 @@ for (const r of db.prepare("SELECT data FROM trades WHERE mode='paper' AND strat
     regime: ctx.regime?.label ?? "?",
   });
 }
-
-const avg = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN);
-const fx = (x, d = 2) => (fin(x) ? x.toFixed(d) : "-");
-const pct = (x) => (fin(x) ? (x * 100).toFixed(0) + "%" : "-");
 
 console.log(`=== ${strategy} の買い: 「伸びすぎ」の指標と成績 (paper${since ? "、最新のリセット以降" : "、全期間"}) ===`);
 const byCls = {};

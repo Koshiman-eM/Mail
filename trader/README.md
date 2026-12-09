@@ -495,6 +495,17 @@ npm run backtest -- --strategy all --source ccxt --exchange binance --symbols SO
 - 実際の期間: 各銘柄の見出しに実際にトレードの対象にした期間を出します。上場が新しい銘柄・GeckoTerminal のプールの履歴が `--days` より短いときは、止めずに取れた分で計算し (取れた最初の足からウォームアップ)、「実際の期間は … 要求の N 日より短いです」と警告します。GeckoTerminal がどこまで古い足を返すかは未確認なので、`--source jupiter` は短めの期間 (4h で 150 日程度) から試してください。
 - 損益はクオート通貨建て (各銘柄の初期評価額 1,000,000)。サイズは `RISK_PER_TRADE`・`MAX_POSITION_PCT`、エントリーの判定は `MIN_EDGE_TO_COST` など運用と同じ設定を使います。
 
+### 診断スクリプト
+
+`scripts/diag*.mjs` は、記録した DB を読み取り専用で開いて成績の原因を調べる Node のスクリプトです (DB を書き換えません。`trader/` で実行します。DB は `--db <パス>` で指定、既定は `./data/trader.db`)。共通の部品は `scripts/lib/diag.mjs` にあります。
+
+- `node scripts/diagReport.mjs [--all | --days N]`: 成績の原因分析 (戦略・決済理由・相場の状態・銘柄・時間帯別の R、見送った仮想トレード、リスク管理の見送り)。既定は paper の最新のリセット以降
+- `node scripts/diagTrend.mjs [--split 日付] [--days N]`: 改善の傾向。区切りの日時の前後の比較・日ごとの表・見送りの判断が正しかったか
+- `node scripts/diagStrategy.mjs <戦略 id> [<戦略 id> ...]`: 指定した戦略 (廃止したものも可) の実取引と仮想トレードの成績
+- `node scripts/diagEmaTrend.mjs [--strategy ID] [--since-reset]`: `short_ema_trend` の買いを「伸びすぎ」の指標 (EMA 乖離・損切り幅など) 別に比べる
+- `node scripts/diagTrades.mjs [件数] [DBパス]`: 直近の paper の取引を 1 件ずつ表示 (方向感の誤りの切り分け)。DB は位置引数で指定します
+- `node scripts/diagNoTrades.mjs [DBパス]`: 直近 8 時間の見送り理由の集計 (取引が出ない原因の切り分け)。DB は位置引数で指定します
+
 ## ダッシュボード
 
 `npm start` で起動すると、既定では http://127.0.0.1:8787 (`DASHBOARD_HOST` / `DASHBOARD_PORT`) に閲覧専用の画面が開きます。暗いターミナル風の画面で、5 秒ごとに更新されます。上部のタブで次のように切り替えます。
@@ -719,7 +730,7 @@ DB が大きくならないよう、学習ループ (1 時間に 1 回まで) �
 - **古い `.env.local` のままでも paper は起動します。**
   - `VENUES` / `WATCHLIST` の `oanda`・`alpaca`・`dex` は警告して無視します。
   - `OANDA_*`・`ALPACA_*`・`CCXT_API_KEY` / `CCXT_SECRET` / `CCXT_PASSWORD`・`AUTO_MEME_WATCH` は読みません (残っていても害はありません。外してください)。
-  - `OBSERVE_ONLY_STRATEGIES` などの廃止した戦略 ID は警告して無視します (上の「廃止した戦略」を参照)。`OBSERVE_ONLY_STRATEGIES` の既定は `scalp_rebound` になりました。
+  - `OBSERVE_ONLY_STRATEGIES` などの廃止した戦略 ID は警告して無視します (上の「廃止した戦略」を参照)。`OBSERVE_ONLY_STRATEGIES` の既定は `scalp_rebound` になりました。(現在の既定は CLAUDE.md の 3.9 と `.env.example` を参照してください。)
 - **保有中の建玉**: 廃止した戦略の建玉は、損切り・利確・読みの管理・転換で決済で管理を続けます。DEX の銘柄の建玉 (paper、自動監視で建てたものなど) は価格を取得できなくなるため、損切り・利確が働かず建玉のまま残ります (評価は最後に分かった価格。必要なら `paper reset` で口座を作り直してください)。
 - ccxt の DOGE・SHIB・PEPE などは `crypto` として、暗号資産の戦略で取引するようになります (以前は `meme` で、`scalp_momentum_burst` と `meme_momentum` だけが取引していました)。以前と同じにするなら `WATCHLIST` で `|meme` を付けます。
 

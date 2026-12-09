@@ -3,50 +3,26 @@
 //   --split: この日時 (UTC) の前と後で比べる。既定は 2026-11-25 (11/23〜24 の改善: ミームの short_ema_trend の観測専用・
 //            建値ストップ・発注前の見積もりのコスト・trend_4h の追加・mid_trend_follow の観測専用 を入れた後)
 //   --days: 日ごとの表を出す日数 (既定 14)
-import { DatabaseSync } from "node:sqlite";
+import { avg, day, fin, fx, loadPaperTrades, lpad as lp, makeOpt, openDb, pad, pct, pf, sum } from "./lib/diag.mjs";
 
 const args = process.argv.slice(2);
-const opt = (name) => {
-  const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : undefined;
-};
-const db = new DatabaseSync(opt("--db") ?? "./data/trader.db", { readOnly: true });
+const opt = makeOpt(args);
+const db = openDb(args);
 const split = Date.parse(opt("--split") ?? "2026-11-25T00:00:00Z");
 if (!Number.isFinite(split)) throw new Error("--split の日時が読めません (例 2026-11-25 / 2026-11-25T03:00:00Z)");
 const days = Number(opt("--days") ?? 14);
 const now = Date.now();
 const since = Math.min(split - 7 * 86400e3, now - days * 86400e3);
 
-const fin = (x) => typeof x === "number" && Number.isFinite(x);
-const avg = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN);
 const sd = (a) => {
   if (a.length < 2) return NaN;
   const m = avg(a);
   return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1));
 };
-const fx = (x, d = 2) => (fin(x) ? (x >= 0 ? "+" : "") + x.toFixed(d) : "-");
-const pct = (x) => (fin(x) ? (x * 100).toFixed(0) + "%" : "-");
-const pf = (rs) => {
-  const g = rs.filter((r) => r > 0).reduce((s, r) => s + r, 0);
-  const l = -rs.filter((r) => r < 0).reduce((s, r) => s + r, 0);
-  return l > 0 ? (g / l).toFixed(2) : g > 0 ? "∞" : "-";
-};
-const sum = (a) => a.reduce((s, x) => s + x, 0);
-const pad = (s, n) => {
-  s = String(s);
-  let w = 0;
-  for (const ch of s) w += ch.charCodeAt(0) > 0xff ? 2 : 1;
-  return s + " ".repeat(Math.max(0, n - w));
-};
-const lp = (s, n) => " ".repeat(Math.max(0, n - String(s).length)) + s;
-const day = (ts) => new Date(ts).toISOString().slice(0, 10);
 const jst = (ts) => new Date(ts + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ") + " JST";
 
-const trades = db
-  .prepare("SELECT data FROM trades WHERE mode='paper' AND exitTs>=? ORDER BY exitTs")
-  .all(since)
-  .map((r) => JSON.parse(r.data))
-  .filter((t) => !t.learningExcluded && fin(Number(t.rMultiple)))
+const trades = loadPaperTrades(db, since)
+  .filter((t) => fin(Number(t.rMultiple)))
   .map((t) => ({ t, R: Number(t.rMultiple), usd: /\/USDC?$/.test(t.symbol) ? Number(t.netPnl) : NaN }));
 
 console.log(`=== 改善の傾向 (paper) / 比較の区切り ${jst(split)} ===`);
