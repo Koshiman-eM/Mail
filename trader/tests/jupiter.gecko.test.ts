@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Candle } from "../src/core/types";
+import type { Candle } from "@trading/core/core/types";
 import { GeckoTerminalClient, pageCandlesBackward, parseGeckoOhlcv, parseGeckoPools, pickBestPool } from "../src/market/jupiter/gecko";
 import { JupiterShapeError } from "../src/market/jupiter/parse";
 import { createMockFetch, fakeClock, loadFixture, type RecordedCall } from "./fixtures/jupiter/mockFetch";

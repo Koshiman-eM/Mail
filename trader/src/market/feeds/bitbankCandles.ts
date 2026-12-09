@@ -15,9 +15,9 @@
  * 隣接ファイルを取って ts で重複除去する。どちらの境界でも結果は同じになる。
  * 取得したデータから境界が証明できたら (後述 detect)、以後は余分な隣接ファイルを取らない。
  */
-import type { Candle, Timeframe } from "../../core/types";
-import { TIMEFRAME_MS } from "../../core/types";
-import { collectFileCandles, DAY, fileKeyOf, JST_OFFSET, maxFilesFor, utcDayStart, utcYear, type FileKind } from "../fileCandles";
+import type { Candle, Timeframe } from "@trading/core/core/types";
+import { TIMEFRAME_MS } from "@trading/core/core/types";
+import { collectFileCandles, DAY, fileKeyOf, JST_OFFSET, maxFilesFor, utcDayStart, utcYear, type FileKind } from "@trading/core/market/fileCandles";
 
 /** bitbank が提供する時間足とファイルの単位 (公式仕様: 1min〜1hour は YYYYMMDD、4hour 以上は YYYY) */
 export const BITBANK_FILE_KIND: Partial<Record<Timeframe, FileKind>> = {

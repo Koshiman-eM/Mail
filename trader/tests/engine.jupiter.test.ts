@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { unconfiguredVenuePositionWarnings, configCompatWarnings } from "../src/cli";
 import { loadConfig } from "../src/appConfig";
-import type { AssetClass, Signal, Strategy, StrategyContext } from "../src/core/types";
-import { PAPER_SNAPSHOT_KEY } from "../src/engine/engine";
+import type { AssetClass, Signal, Strategy, StrategyContext } from "@trading/core/core/types";
+import { PAPER_SNAPSHOT_KEY } from "@trading/core/engine/engine";
 import { buildRuntime } from "../src/engine/setup";
-import { armKeyOf } from "../src/learning/allocator";
-import { TradeJournal } from "../src/learning/journal";
-import { mulberry32 } from "../src/market/feeds/synthetic";
+import { armKeyOf } from "@trading/core/learning/allocator";
+import { TradeJournal } from "@trading/core/learning/journal";
+import { mulberry32 } from "@trading/core/market/feeds/synthetic";
 import { JupiterClient } from "../src/market/jupiter/client";
 import { GeckoTerminalClient } from "../src/market/jupiter/gecko";
-import { MemoryStore } from "../src/storage/memory";
-import { ALL_STRATEGIES } from "../src/strategies/registry";
+import { MemoryStore } from "@trading/core/storage/memory";
+import { ALL_STRATEGIES } from "@trading/core/strategies/registry";
 import { BONK, createJupiterMock, MEMEA, SOL, type MockToken } from "./helpers/jupiterMock";
 
 const MIN = 60_000;

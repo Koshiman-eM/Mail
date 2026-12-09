@@ -1,16 +1,16 @@
 /** 相場構造のラッパー withStructure: フィルター・MTF・構造の損切り・決済・設定・off で従来と同一 */
 import { describe, expect, it } from "vitest";
-import { syntheticInstrument } from "../src/backtest/synthetic";
+import { syntheticInstrument } from "@trading/core/backtest/synthetic";
 import { loadConfig } from "../src/appConfig";
-import type { Candle, Clock, PositionView, RegimeFeatures, Signal, Strategy, StrategyContext } from "../src/core/types";
-import { TIMEFRAME_MS } from "../src/core/types";
+import type { Candle, Clock, PositionView, RegimeFeatures, Signal, Strategy, StrategyContext } from "@trading/core/core/types";
+import { TIMEFRAME_MS } from "@trading/core/core/types";
 import { buildRuntime } from "../src/engine/setup";
-import { resample } from "../src/indicators/resample";
-import { mulberry32 } from "../src/market/feeds/synthetic";
-import { MemoryStore } from "../src/storage/memory";
-import { ALL_STRATEGIES, configuredStrategies, getStrategy } from "../src/strategies/registry";
-import { structureAt } from "../src/structure/machine";
-import { applyStructure, defaultStructureSettings, structureSettingsFromEnv } from "../src/structure/settings";
+import { resample } from "@trading/core/indicators/resample";
+import { mulberry32 } from "@trading/core/market/feeds/synthetic";
+import { MemoryStore } from "@trading/core/storage/memory";
+import { ALL_STRATEGIES, configuredStrategies, getStrategy } from "@trading/core/strategies/registry";
+import { structureAt } from "@trading/core/structure/machine";
+import { applyStructure, defaultStructureSettings, structureSettingsFromEnv } from "@trading/core/structure/settings";
 import {
   biasNum,
   isStructureWrapped,
@@ -18,8 +18,8 @@ import {
   type StructureFilterConfig,
   structureWarmupBars,
   withStructure,
-} from "../src/structure/wrap";
-import { lineBars, path, T0 } from "./helpers/structureBars";
+} from "@trading/core/structure/wrap";
+import { lineBars, path, T0 } from "@trading/core/testing/structureBars";
 
 const M15 = TIMEFRAME_MS["15m"];
 const H1 = TIMEFRAME_MS["1h"];
@@ -417,7 +417,7 @@ describe("組み立て (buildRuntime)", () => {
 
 describe("比較コマンド (--structure-compare) と regime の構造の列", () => {
   it("合成データで A〜G の表が出る (回数不足の表示・除外の理由)", async () => {
-    const { runStructureCompare, formatCompareRows, compareFootnotes } = await import("../src/engine/structureCompare");
+    const { runStructureCompare, formatCompareRows, compareFootnotes } = await import("@trading/core/engine/structureCompare");
     const rows = await runStructureCompare({ strategy: "short_ema_trend", days: 20, source: "synthetic", seed: 1, folds: 5 });
     expect(rows.map((r) => r.condition)).toEqual(["A", "B", "C", "D", "E", "F", "G"]);
     for (const r of rows) {
@@ -439,7 +439,7 @@ describe("比較コマンド (--structure-compare) と regime の構造の列", 
   }, 120_000);
 
   it("--pivot-sweep は N = 4 / 6 / 10 の B〜G (A は 1 回)", async () => {
-    const { runStructureCompare, formatCompareRows } = await import("../src/engine/structureCompare");
+    const { runStructureCompare, formatCompareRows } = await import("@trading/core/engine/structureCompare");
     const rows = await runStructureCompare({ strategy: "short_breakout", days: 20, source: "synthetic", seed: 2, pivotSweep: true });
     expect(rows.filter((r) => r.condition === "A")).toHaveLength(1);
     expect(rows.filter((r) => r.condition === "D").map((r) => r.pivotN)).toEqual([4, 6, 10]);
@@ -458,8 +458,8 @@ describe("比較コマンド (--structure-compare) と regime の構造の列", 
   });
 
   it("ccxt の feed (モック) から足を取って比較できる", async () => {
-    const { runStructureCompare } = await import("../src/engine/structureCompare");
-    const { generateCandles } = await import("../src/backtest/synthetic");
+    const { runStructureCompare } = await import("@trading/core/engine/structureCompare");
+    const { generateCandles } = await import("@trading/core/backtest/synthetic");
     const now = Date.UTC(2026, 0, 20);
     const all = generateCandles({ seed: 5, bars: 4000, timeframe: "15m", vol: 0.004, startTs: now - 4000 * M15 });
     const inst = syntheticInstrument({ symbol: "BTC/JPY", venue: "ccxt:bitbank" });
@@ -467,15 +467,15 @@ describe("比較コマンド (--structure-compare) と regime の構造の列", 
       listInstruments: async () => [inst],
       fetchCandles: async (_s: string, _tf: string, limit: number, since?: number) => all.filter((c) => c.ts >= (since ?? 0)).slice(0, limit),
       fetchQuote: async () => { throw new Error("unused"); },
-    } as unknown as import("../src/core/types").MarketDataFeed;
+    } as unknown as import("@trading/core/core/types").MarketDataFeed;
     const rows = await runStructureCompare({ strategy: "short_ema_trend", symbol: "BTC/JPY", days: 20, source: "ccxt", seed: 1, feed, now });
     expect(rows).toHaveLength(7);
     expect(rows.every((r) => r.metrics !== undefined)).toBe(true);
   }, 120_000);
 
   it("regime の表に目線・押し安値/戻り高値・ちゃぶつきの列 (先読みしない)", async () => {
-    const { regimeSeries, formatRegimeReport, structureCell } = await import("../src/engine/regimeReport");
-    const { regimeOptionsFor } = await import("../src/regime/detect");
+    const { regimeSeries, formatRegimeReport, structureCell } = await import("@trading/core/engine/regimeReport");
+    const { regimeOptionsFor } = await import("@trading/core/regime/detect");
     const prices = path(100, 110, 104, 114, 107, 118, 112);
     const c = lineBars(prices, "15m");
     const t = c[c.length - 1].ts + M15;
@@ -491,7 +491,7 @@ describe("比較コマンド (--structure-compare) と regime の構造の列", 
 
 describe("設定の警告・上限・比較条件", () => {
   it("structureConfigWarnings: 未登録の id と、purist での exitOnWeakening を警告する", async () => {
-    const { structureConfigWarnings } = await import("../src/structure/settings");
+    const { structureConfigWarnings } = await import("@trading/core/structure/settings");
     const known = ALL_STRATEGIES.map((x) => x.id);
     const base = structureSettingsFromEnv(loadConfig({}).env);
     expect(structureConfigWarnings(base, known)).toEqual([]);
@@ -512,7 +512,7 @@ describe("設定の警告・上限・比較条件", () => {
   });
 
   it("比較条件 A〜G は exitOnReversal / exitOnWeakening が常に off", async () => {
-    const { compareConditions } = await import("../src/engine/structureCompare");
+    const { compareConditions } = await import("@trading/core/engine/structureCompare");
     const base = { ...defaultStructureSettings().config, exitOnReversal: true, exitOnWeakening: true };
     for (const c of compareConditions(base)) {
       if (c.config) expect([c.id, c.config.exitOnReversal, c.config.exitOnWeakening]).toEqual([c.id, false, false]);

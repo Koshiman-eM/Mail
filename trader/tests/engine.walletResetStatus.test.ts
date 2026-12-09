@@ -1,10 +1,10 @@
 /** エンジン: paper の口座リセット (paper reset) 後の status と、テンポの復元から除く取引 (合成データ、オフライン) */
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import type { Clock, TradeRecord } from "../src/core/types";
+import type { Clock, TradeRecord } from "@trading/core/core/types";
 import { buildRuntime } from "../src/engine/setup";
-import { PAPER_RESETS_KEY } from "../src/paper/walletReset";
-import { MemoryStore } from "../src/storage/memory";
+import { PAPER_RESETS_KEY } from "@trading/core/paper/walletReset";
+import { MemoryStore } from "@trading/core/storage/memory";
 
 const MIN = 60_000;
 const START = Date.UTC(2026, 0, 5);

@@ -10,7 +10,7 @@
  *   (feed が「何も取れていない」ことに気付けるように)。
  * - 念のため旧形式 (`{ data: { <mint>: { price } } }`) も読む。
  */
-import { redactedErrMsg } from "../../core/http";
+import { redactedErrMsg } from "@trading/core/core/http";
 import type { JupiterClient } from "./client";
 import { chunk, isRecord, JupiterShapeError, toFiniteNumber, uniqueNonEmpty } from "./parse";
 

@@ -13,10 +13,10 @@
  *   保有中の建玉は通常どおり管理・決済する。再び合格すれば止めるのをやめる。監査ログ `jupiter.watch_screen_failed` / `jupiter.watch_screen_ok`。
  * - 起動時は kv の一覧から期限内の自動追加の銘柄 (と、期限切れでも保有中の銘柄) を戻す。
  */
-import { redactedErrMsg } from "../core/http";
-import type { Logger } from "../core/logger";
+import { redactedErrMsg } from "@trading/core/core/http";
+import type { Logger } from "@trading/core/core/logger";
 import type { Env } from "../appConfig";
-import type { AssetClass, Instrument, Store, TradingMode } from "../core/types";
+import type { AssetClass, Instrument, Store, TradingMode } from "@trading/core/core/types";
 import type { JupiterClient } from "../market/jupiter/client";
 import {
   DEFAULT_DISCOVERY_SETTINGS, DEFAULT_MAJOR_WATCH_SYMBOLS, DEFAULT_MEME_TOKENS, DEFAULT_WATCH_TTL_MS, impersonationRejection, MAJOR_TOKENS, mergeWatchlist,

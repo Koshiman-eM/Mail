@@ -1,10 +1,10 @@
 import { createRequire } from "node:module";
 import { describe, expect, it, vi } from "vitest";
-import { TIMEFRAME_MS, type Candle, type Timeframe } from "../src/core/types";
-import { fetchCandlesPaged } from "../src/engine/backtestCommand";
+import { TIMEFRAME_MS, type Candle, type Timeframe } from "@trading/core/core/types";
+import { fetchCandlesPaged } from "@trading/core/engine/backtestCommand";
 import { BITBANK_MAX_FILES, isBitbankNoDataError } from "../src/market/feeds/bitbankCandles";
 import { CcxtFeed, type CcxtLike } from "../src/market/feeds/ccxt";
-import { MarketHub } from "../src/market/hub";
+import { MarketHub } from "@trading/core/market/hub";
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;

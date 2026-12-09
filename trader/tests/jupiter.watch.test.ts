@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Instrument } from "../src/core/types";
+import type { Instrument } from "@trading/core/core/types";
 import { jupiterSettingsFromEnv, jupiterWatchKey, JupiterWatchManager, resolveFixedTokens, type PersistedWatch } from "../src/engine/jupiterWatch";
 import { loadConfig } from "../src/appConfig";
 import { JupiterFeed } from "../src/market/feeds/jupiter";
 import { JupiterClient } from "../src/market/jupiter/client";
 import { DEFAULT_DISCOVERY_SETTINGS } from "../src/market/jupiter/discovery";
-import { MemoryStore } from "../src/storage/memory";
+import { MemoryStore } from "@trading/core/storage/memory";
 import { fakeClock } from "./fixtures/jupiter/mockFetch";
 import { BONK, createJupiterMock, JUP, MEMEA, MEMEB, SOL, type MockToken } from "./helpers/jupiterMock";
 

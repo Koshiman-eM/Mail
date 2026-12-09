@@ -8,10 +8,10 @@ import { loadConfig } from "../src/appConfig";
 import { CcxtFeed, ccxtExchangeIds, type CcxtLike } from "../src/market/feeds/ccxt";
 import { describeInstrumentCosts, jupiterCostInstrument } from "../src/engine/backtestCosts";
 import { fallbackBps, jupiterInstrument } from "../src/market/feeds/jupiter";
-import { runBacktestCommand } from "../src/engine/backtestCommand";
+import { runBacktestCommand } from "@trading/core/engine/backtestCommand";
 import { GeckoHistoryFeed } from "../src/market/feeds/geckoHistory";
 import { GeckoTerminalClient } from "../src/market/jupiter/gecko";
-import { TIMEFRAME_MS, type Instrument } from "../src/core/types";
+import { TIMEFRAME_MS, type Instrument } from "@trading/core/core/types";
 import { createMockFetch, fakeClock } from "./fixtures/jupiter/mockFetch";
 import { BONK, createJupiterMock, poolOf } from "./helpers/jupiterMock";
 

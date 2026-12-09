@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
-import { RESUME_REQUEST_KEY } from "../src/risk/resumeRequest";
+import { RESUME_REQUEST_KEY } from "@trading/core/risk/resumeRequest";
 import {
   acquireRunLock, buildReportText, CliError, HELP, main, numberFlag, parseArgs, parseBacktestArgs, parseResolveArgs, parseSimulateArgs, pendingOrdersText,
   requestOrderResolve, resumeTrading,
 } from "../src/cli";
-import { engineLockKey } from "../src/engine/lock";
-import { learningMigrationFlagKey } from "../src/learning/migration";
-import { PendingOrders, peekResolveRequests, type PendingOrder } from "../src/engine/orders";
+import { engineLockKey } from "@trading/core/engine/lock";
+import { learningMigrationFlagKey } from "@trading/core/learning/migration";
+import { PendingOrders, peekResolveRequests, type PendingOrder } from "@trading/core/engine/orders";
 import { loadConfig } from "../src/appConfig";
-import type { Candle } from "../src/core/types";
-import { fetchCandlesPaged, formatBacktestRows, runBacktestCommand } from "../src/engine/backtestCommand";
-import { exitFxRates, formatTable, strWidth, summarizeByStrategy } from "../src/engine/report";
+import type { Candle } from "@trading/core/core/types";
+import { fetchCandlesPaged, formatBacktestRows, runBacktestCommand } from "@trading/core/engine/backtestCommand";
+import { exitFxRates, formatTable, strWidth, summarizeByStrategy } from "@trading/core/engine/report";
 import { formatSimulationReport, runSimulation } from "../src/simulation";
-import { RiskManager } from "../src/risk/manager";
-import { MemoryStore } from "../src/storage/memory";
+import { RiskManager } from "@trading/core/risk/manager";
+import { MemoryStore } from "@trading/core/storage/memory";
 
 const io = () => {
   const out: string[] = [];
@@ -213,7 +213,7 @@ describe("report / resume", () => {
   it("戦略別の成績は決済時点の為替で換算する (記録が無ければ現在のレート)", () => {
     const store = new MemoryStore();
     const t = (id: string, netPnl: number) =>
-      ({ id, strategyId: "s", symbol: "BTC/USDT", netPnl, fees: 1, rMultiple: 1 }) as unknown as import("../src/core/types").TradeRecord;
+      ({ id, strategyId: "s", symbol: "BTC/USDT", netPnl, fees: 1, rMultiple: 1 }) as unknown as import("@trading/core/core/types").TradeRecord;
     store.audit({ ts: 1, type: "engine.exit", data: { tradeId: "a", fxRate: 100 } });
     const rates = exitFxRates(store);
     expect(rates.get("a")).toBe(100);

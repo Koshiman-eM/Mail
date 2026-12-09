@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchJson, HttpError, redactSecrets, redactUrl } from "../src/core/http";
+import { fetchJson, HttpError, redactSecrets, redactUrl } from "@trading/core/core/http";
 import { createCryptoPanicSource, redactToken } from "../src/intel/sources/cryptopanic";
 
 describe("HTTP エラーの伏せ字", () => {
@@ -54,7 +54,7 @@ describe("cryptopanic のトークン伏せ字", () => {
   });
 });
 
-import { BodyTooLargeError, fetchText, fetchWithRetry, parseRetryAfter } from "../src/core/http";
+import { BodyTooLargeError, fetchText, fetchWithRetry, parseRetryAfter } from "@trading/core/core/http";
 
 describe("fetchWithRetry の本文タイムアウト・サイズ上限・Retry-After", () => {
   it("ヘッダー受信後に本文が止まったらタイムアウトで失敗する", async () => {

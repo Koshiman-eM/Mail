@@ -14,8 +14,8 @@
  *   各上位足には、中の 1m がすべて埋めた足なら filled、1 本でも出来高不明なら volumeKnown: false、samples は合計を付ける。
  * - 確定足だけを返すのが既定 (戦略に渡すのは確定足だけ)。
  */
-import { bucketStart, resample, type ResampleOptions } from "../../indicators/resample";
-import { TIMEFRAME_MS, type Candle, type Timeframe } from "../../core/types";
+import { bucketStart, resample, type ResampleOptions } from "@trading/core/indicators/resample";
+import { TIMEFRAME_MS, type Candle, type Timeframe } from "@trading/core/core/types";
 
 export interface PolledCandle extends Candle {
   /** 出来高が分かっているか (ポーリングで作った足は false = volume は 0) */

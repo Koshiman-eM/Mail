@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { LIVE_CONFIRM_PHRASE, loadConfig } from "../src/appConfig";
-import type { AssetClass, Clock, MarketDataFeed, Signal, Strategy, StrategyContext, StrategyPlan } from "../src/core/types";
-import { PAPER_SNAPSHOT_KEY } from "../src/engine/engine";
+import type { AssetClass, Clock, MarketDataFeed, Signal, Strategy, StrategyContext, StrategyPlan } from "@trading/core/core/types";
+import { PAPER_SNAPSHOT_KEY } from "@trading/core/engine/engine";
 import { buildRuntime, type RuntimeOptions } from "../src/engine/setup";
-import { PaperBroker } from "../src/execution/paper";
-import { defaultSyntheticSpecs, mulberry32, SyntheticFeed } from "../src/market/feeds/synthetic";
-import { MemoryStore } from "../src/storage/memory";
-import { RESUME_REQUEST_KEY, requestResume } from "../src/risk/resumeRequest";
+import { PaperBroker } from "@trading/core/execution/paper";
+import { defaultSyntheticSpecs, mulberry32, SyntheticFeed } from "@trading/core/market/feeds/synthetic";
+import { MemoryStore } from "@trading/core/storage/memory";
+import { RESUME_REQUEST_KEY, requestResume } from "@trading/core/risk/resumeRequest";
 
 const MIN = 60_000;
 const HOUR = 3_600_000;

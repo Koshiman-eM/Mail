@@ -7,14 +7,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import type { Clock, RegimeLabel, Signal, Strategy, StrategyContext } from "../src/core/types";
+import type { Clock, RegimeLabel, Signal, Strategy, StrategyContext } from "@trading/core/core/types";
 import { buildRuntime, type RuntimeOptions } from "../src/engine/setup";
-import { closesOf, ema } from "../src/indicators/series";
-import { armKey, armStateKey } from "../src/learning/allocator";
-import { mulberry32 } from "../src/market/feeds/synthetic";
-import { MemoryStore } from "../src/storage/memory";
-import { getStrategy } from "../src/strategies/registry";
-import { RETIRED_STRATEGIES } from "../src/strategies/retired";
+import { closesOf, ema } from "@trading/core/indicators/series";
+import { armKey, armStateKey } from "@trading/core/learning/allocator";
+import { mulberry32 } from "@trading/core/market/feeds/synthetic";
+import { MemoryStore } from "@trading/core/storage/memory";
+import { getStrategy } from "@trading/core/strategies/registry";
+import { RETIRED_STRATEGIES } from "@trading/core/strategies/retired";
 
 const MIN = 60_000;
 const START = Date.UTC(2026, 0, 5);

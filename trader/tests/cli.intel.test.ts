@@ -2,10 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { createCliIntelService } from "../src/cli";
 import { loadConfig, type AppConfig } from "../src/appConfig";
-import type { IntelItem, SourceReliability } from "../src/core/types";
-import type { IntelSource } from "../src/intel/sources/common";
-import { SOURCE_RELIABILITY_KV_KEY, sourceReliabilityKey } from "../src/learning/reliability";
-import { MemoryStore } from "../src/storage/memory";
+import type { IntelItem, SourceReliability } from "@trading/core/core/types";
+import type { IntelSource } from "@trading/core/intel/sources/common";
+import { SOURCE_RELIABILITY_KV_KEY, sourceReliabilityKey } from "@trading/core/learning/reliability";
+import { MemoryStore } from "@trading/core/storage/memory";
 
 const NOW = 1_800_000_000_000;
 const item: IntelItem = {

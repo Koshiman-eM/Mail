@@ -5,11 +5,11 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import type { Candle, Clock, Strategy } from "../src/core/types";
+import type { Candle, Clock, Strategy } from "@trading/core/core/types";
 import { buildRuntime } from "../src/engine/setup";
-import { mulberry32 } from "../src/market/feeds/synthetic";
-import { MemoryStore } from "../src/storage/memory";
-import { barTs, H, INST, LONG_PROFIT, LONG_PROFIT_BREAK, probe, scenarioBars, ScriptedFeed } from "./helpers/reversalScenario";
+import { mulberry32 } from "@trading/core/market/feeds/synthetic";
+import { MemoryStore } from "@trading/core/storage/memory";
+import { barTs, H, INST, LONG_PROFIT, LONG_PROFIT_BREAK, probe, scenarioBars, ScriptedFeed } from "@trading/core/testing/reversalScenario";
 
 /** LONG_PROFIT の後: 下げ続けて損切り (97) に届く */
 const TAIL = [102.0, 101.5, 101.0, 100.5, 100.0, 99.0, 98.0, 97.5, 96.5, 96.0, 96.0, 96.0, 96.0, 96.0, 96.0];

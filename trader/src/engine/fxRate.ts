@@ -10,8 +10,8 @@
  *   live (Jupiter の実弾) では別のレートの取得元が要る (いまは live の発注先が無い)。
  * - fetch は注入できる (テストはフィクスチャ。完全オフライン)。
  */
-import { fetchWithRetry, redactedErrMsg } from "../core/http";
-import type { Quote, Store } from "../core/types";
+import { fetchWithRetry, redactedErrMsg } from "@trading/core/core/http";
+import type { Quote, Store } from "@trading/core/core/types";
 
 const FRANKFURTER_USDJPY_URL = "https://api.frankfurter.app/latest?from=USD&to=JPY";
 export const FX_USDJPY_KV_KEY = "fx:usdjpy";

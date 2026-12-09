@@ -1,5 +1,5 @@
-import type { IntelItem } from "../../core/types";
-import { defaultFetchJson, intelId, num, type FetchJsonFn, type IntelSource } from "./common";
+import type { IntelItem } from "@trading/core/core/types";
+import { defaultFetchJson, intelId, num, type FetchJsonFn, type IntelSource } from "@trading/core/intel/sources/common";
 
 export const FNG_URL = "https://api.alternative.me/fng/?limit=2";
 export const FNG_SOURCE = "fng:alternative.me";

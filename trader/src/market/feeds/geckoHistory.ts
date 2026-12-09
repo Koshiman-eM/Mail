@@ -9,7 +9,7 @@
  * - GeckoTerminal が古い 1m の足をどこまで返すかは未確認 (要確認)。
  */
 import { GECKO_MAX_LIMIT, pageCandlesBackward, type GeckoTerminalClient } from "../jupiter/gecko";
-import { TIMEFRAME_MS, type Candle, type Instrument, type MarketDataFeed, type Quote, type Timeframe } from "../../core/types";
+import { TIMEFRAME_MS, type Candle, type Instrument, type MarketDataFeed, type Quote, type Timeframe } from "@trading/core/core/types";
 
 export class GeckoHistoryFeed implements MarketDataFeed {
   readonly venue: string;

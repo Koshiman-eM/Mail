@@ -6,15 +6,15 @@ import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/appConfig";
 import type {
   Candle, Clock, Horizon, Instrument, MarketDataFeed, Quote, RegimeLabel, Signal, Strategy, StrategyContext, Timeframe, TradeRecord,
-} from "../src/core/types";
+} from "@trading/core/core/types";
 import { buildRuntime } from "../src/engine/setup";
 import { formatSimulationReport, runSimulation } from "../src/simulation";
 import type { BrokerSet } from "../src/execution/router";
-import { armKey, armStateKey, type ArmState } from "../src/learning/allocator";
-import type { EntryParams } from "../src/risk/manager";
-import { mulberry32, SyntheticFeed } from "../src/market/feeds/synthetic";
-import { MemoryStore } from "../src/storage/memory";
-import { FakeLiveBroker } from "./helpers/fakeLiveBroker";
+import { armKey, armStateKey, type ArmState } from "@trading/core/learning/allocator";
+import type { EntryParams } from "@trading/core/risk/manager";
+import { mulberry32, SyntheticFeed } from "@trading/core/market/feeds/synthetic";
+import { MemoryStore } from "@trading/core/storage/memory";
+import { FakeLiveBroker } from "@trading/core/testing/fakeLiveBroker";
 
 const MIN = 60_000;
 const START = Date.UTC(2026, 0, 5);

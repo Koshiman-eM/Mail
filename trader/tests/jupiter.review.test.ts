@@ -1,9 +1,9 @@
 /** Jupiter の配線のレビュー指摘の修正の試験 (H1・H2・M1・M2・M4・M5・M6・L1・L2・L4・L5) */
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import { D } from "../src/core/decimal";
-import type { Instrument, Quote, Signal } from "../src/core/types";
-import { createFxConverter, fxApproxReason } from "../src/engine/fx";
+import { D } from "@trading/core/core/decimal";
+import type { Instrument, Quote, Signal } from "@trading/core/core/types";
+import { createFxConverter, fxApproxReason } from "@trading/core/engine/fx";
 import { UsdJpyRateSource } from "../src/engine/fxRate";
 import { jupiterSettingsFromEnv, jupiterWatchKey, JupiterWatchManager, type PersistedWatch } from "../src/engine/jupiterWatch";
 import { syntheticDbSwitchWarning } from "../src/engine/setup";
@@ -12,8 +12,8 @@ import { fallbackBps, fallbackSettingsFor, JupiterFeed, jupiterInstrument, LIQUI
 import { JupiterClient, TokenBucket } from "../src/market/jupiter/client";
 import { GeckoTerminalClient } from "../src/market/jupiter/gecko";
 import { DEFAULT_FALLBACK_SLIPPAGE, type QuoteProvider, type QuoteRequest, type SwapQuote } from "../src/market/jupiter/quote";
-import { RiskManager } from "../src/risk/manager";
-import { MemoryStore } from "../src/storage/memory";
+import { RiskManager } from "@trading/core/risk/manager";
+import { MemoryStore } from "@trading/core/storage/memory";
 import { createMockFetch, fakeClock } from "./fixtures/jupiter/mockFetch";
 import { BONK, createJupiterMock, MEMEA, MEMEB, SOL, USDC, type MockToken } from "./helpers/jupiterMock";
 

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import type { Instrument } from "../src/core/types";
+import type { Instrument } from "@trading/core/core/types";
 import {
   DEFAULT_JUPITER_TOKENS, jupiterSettingsFromEnv, jupiterWatchKey, JupiterWatchManager, resolveFixedTokens, type PersistedWatch,
 } from "../src/engine/jupiterWatch";
@@ -15,7 +15,7 @@ import {
 } from "../src/market/jupiter/discovery";
 import { isSolanaAddress } from "../src/market/jupiter/parse";
 import type { JupiterToken } from "../src/market/jupiter/tokens";
-import { MemoryStore } from "../src/storage/memory";
+import { MemoryStore } from "@trading/core/storage/memory";
 import { fakeClock } from "./fixtures/jupiter/mockFetch";
 import { createJupiterMock, JUP, MEMEA, SOL, type MockToken } from "./helpers/jupiterMock";
 

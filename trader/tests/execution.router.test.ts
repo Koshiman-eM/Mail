@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig, LIVE_CONFIRM_PHRASE } from "../src/appConfig";
 import { createBrokers, LIVE_UNSUPPORTED_MESSAGE } from "../src/execution/router";
-import { PaperBroker } from "../src/execution/paper";
-import type { Instrument } from "../src/core/types";
+import { PaperBroker } from "@trading/core/execution/paper";
+import type { Instrument } from "@trading/core/core/types";
 
 const inst = (symbol: string, venue: string, assetClass: Instrument["assetClass"] = "crypto"): Instrument => ({
   symbol, venue, assetClass, baseCurrency: symbol.split("/")[0], quoteCurrency: "JPY", tickSize: 0.01, lotSize: 1, minQty: 1, takerFeeRate: 0, makerFeeRate: 0, allowShort: false,

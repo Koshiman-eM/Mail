@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canShort, isSimulatedShort, simulatedShortEligible, withSimulatedShort } from "../src/core/short";
+import { canShort, isSimulatedShort, simulatedShortEligible, withSimulatedShort } from "@trading/core/core/short";
 import { jupiterInstrument } from "../src/market/feeds/jupiter";
 
 const opts = { quoteSizeUsd: 50, networkFeeUsd: 0.02, minNotionalUsd: 5 };

@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import type { AssetClass, AuditEvent, Clock, Signal, Strategy, StrategyContext } from "../src/core/types";
-import { routeDashboard } from "../src/dashboard/server";
+import type { AssetClass, AuditEvent, Clock, Signal, Strategy, StrategyContext } from "@trading/core/core/types";
+import { routeDashboard } from "@trading/core/dashboard/server";
 import { buildRuntime, type RuntimeOptions } from "../src/engine/setup";
-import { MAX_RISK_MULTIPLIER } from "../src/intel/planner";
-import { forecastModelKey, forecastStatsKey } from "../src/learning/forecast";
-import { mulberry32 } from "../src/market/feeds/synthetic";
-import { MemoryStore } from "../src/storage/memory";
+import { MAX_RISK_MULTIPLIER } from "@trading/core/intel/planner";
+import { forecastModelKey, forecastStatsKey } from "@trading/core/learning/forecast";
+import { mulberry32 } from "@trading/core/market/feeds/synthetic";
+import { MemoryStore } from "@trading/core/storage/memory";
 
 const MIN = 60_000;
 const HOUR = 3_600_000;

@@ -4,21 +4,21 @@
  * 実在の取引所へは送信しない (オフライン)。
  */
 import { describe, expect, it } from "vitest";
-import { runBacktest } from "../src/backtest/engine";
+import { runBacktest } from "@trading/core/backtest/engine";
 import { loadConfig } from "../src/appConfig";
-import type { Candle, Clock, Strategy, TradeRecord } from "../src/core/types";
-import { createLogger } from "../src/core/logger";
-import { PositionManager } from "../src/engine/positions";
-import { DEFAULT_REVERSAL_SETTINGS } from "../src/engine/reversalExit";
+import type { Candle, Clock, Strategy, TradeRecord } from "@trading/core/core/types";
+import { createLogger } from "@trading/core/core/logger";
+import { PositionManager } from "@trading/core/engine/positions";
+import { DEFAULT_REVERSAL_SETTINGS } from "@trading/core/engine/reversalExit";
 import { buildRuntime } from "../src/engine/setup";
-import { thesisSettingsFromEnv } from "../src/engine/thesis";
-import { PaperBroker } from "../src/execution/paper";
-import { TradeJournal } from "../src/learning/journal";
-import { mulberry32 } from "../src/market/feeds/synthetic";
-import { MemoryStore } from "../src/storage/memory";
+import { thesisSettingsFromEnv } from "@trading/core/engine/thesis";
+import { PaperBroker } from "@trading/core/execution/paper";
+import { TradeJournal } from "@trading/core/learning/journal";
+import { mulberry32 } from "@trading/core/market/feeds/synthetic";
+import { MemoryStore } from "@trading/core/storage/memory";
 import {
   barTs, H, INST, LONG_LOSS, LONG_LOSS_BREAK, LONG_LOSS_LEVEL, LONG_PROFIT, LONG_PROFIT_BREAK, LONG_PROFIT_LEVEL, M, probe, scenarioBars, ScriptedFeed, SYM,
-} from "./helpers/reversalScenario";
+} from "@trading/core/testing/reversalScenario";
 
 /** LONG_PROFIT の後: 下げ続けて損切り (97) に届く */
 const TAIL = [102.0, 101.5, 101.0, 100.5, 100.0, 99.0, 98.0, 97.5, 96.5, 96.0, 96.0, 96.0, 96.0, 96.0, 96.0];

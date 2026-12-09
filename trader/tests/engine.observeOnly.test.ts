@@ -1,12 +1,12 @@
 /** エンジン統合: 観測専用の戦略 (OBSERVE_ONLY_STRATEGIES) は発注せず、仮想トレード (observe_only) だけを記録する (合成データ、オフライン) */
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import { createLogger } from "../src/core/logger";
-import type { Clock, RegimeLabel, Signal, Strategy, StrategyContext } from "../src/core/types";
+import { createLogger } from "@trading/core/core/logger";
+import type { Clock, RegimeLabel, Signal, Strategy, StrategyContext } from "@trading/core/core/types";
 import { buildRuntime } from "../src/engine/setup";
-import { armKey, armStateKey, type ArmState } from "../src/learning/allocator";
-import { mulberry32 } from "../src/market/feeds/synthetic";
-import { MemoryStore } from "../src/storage/memory";
+import { armKey, armStateKey, type ArmState } from "@trading/core/learning/allocator";
+import { mulberry32 } from "@trading/core/market/feeds/synthetic";
+import { MemoryStore } from "@trading/core/storage/memory";
 
 const MIN = 60_000;
 const START = Date.UTC(2026, 0, 5);

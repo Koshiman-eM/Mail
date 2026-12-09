@@ -10,7 +10,7 @@
  * 実際の応答の形は `runJupiterCheck` (src/market/jupiter/check.ts) で確かめる。
  */
 import { z } from "zod";
-import { redactSecrets } from "../../core/http";
+import { redactSecrets } from "@trading/core/core/http";
 
 /** 応答の形が想定と違う。issues は「項目名: 内容」の一覧 */
 export class JupiterShapeError extends Error {

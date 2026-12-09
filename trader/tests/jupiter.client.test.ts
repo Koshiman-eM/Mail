@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HttpError } from "../src/core/http";
+import { HttpError } from "@trading/core/core/http";
 import { assertReadOnlyPath, buildQuery, JupiterClient, scrubSecret, TokenBucket } from "../src/market/jupiter/client";
 import { JupiterShapeError, toBool, toFiniteNumber, toMs } from "../src/market/jupiter/parse";
 import { createMockFetch, fakeClock } from "./fixtures/jupiter/mockFetch";

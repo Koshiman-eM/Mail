@@ -18,7 +18,7 @@
 
 資産クラスによらない部分 (エンジン・リスク管理・学習・バックテスト・ダッシュボードなど) は、リポジトリの `packages/trading-core` (`@trading/core`) にあります。FX・株式のボットと共有するためです。trader は `"@trading/core": "file:../packages/trading-core"` で読み込み、`npm install` の postinstall がコアの実行時の依存を入れます。
 
-- trader の `src/` の多くのファイルは、コアの同じパスのファイルを再輸出するだけのファイルです。中身はコア側を見てください (`packages/trading-core/CLAUDE.md` に一覧)。
+- trader のコードは、コアのモジュールを `@trading/core/<path>` で直接読み込みます (以前あった再輸出だけのファイルは削除しました)。この文書の `src/...` のパスのうち trader に無いものは、`packages/trading-core/src/` の同じパスにあります。
 - trader に残っているのは CLI・設定 (`src/appConfig.ts`)・組み立て (`src/engine/setup.ts`)・Jupiter / ccxt / bitbank の相場・暗号資産の情報源などです。
 - コアの試験: `cd ../packages/trading-core && npm install && npm test` (trader の `npm install` はコアの開発用の依存を入れないので、コアで `npm install` してから)。
 

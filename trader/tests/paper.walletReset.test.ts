@@ -5,26 +5,26 @@ import { join } from "node:path";
 import { acquireRunLock, buildReportText, main, paperResetCommand, parsePaperResetArgs, prepareRunRuntime, settledTradesLine, CliError } from "../src/cli";
 import type { Runtime } from "../src/engine/setup";
 import { loadConfig } from "../src/appConfig";
-import type { EntryContext, Instrument, Store, TradeRecord } from "../src/core/types";
-import { tradesPayload } from "../src/dashboard/server";
-import { EXIT_REASON_LABEL } from "../src/engine/report";
-import { acquireEngineLock, engineLockKey, type EngineLock } from "../src/engine/lock";
-import { pendingOrdersKey, resolveRequestsKey, restingTpKey } from "../src/engine/orders";
-import { PAPER_SNAPSHOT_KEY } from "../src/engine/engine";
-import { PaperBroker, type PaperSnapshot } from "../src/execution/paper";
-import { fillPostExitMoves, openKvKey, TradeJournal, type OpenTradeInput } from "../src/learning/journal";
-import { computeReflectionStats } from "../src/learning/reflection";
-import { LearningService } from "../src/learning/service";
-import { learnableTrades } from "../src/learning/tuner";
-import { riskStateKey, RiskManager } from "../src/risk/manager";
-import { riskLimitsKey } from "../src/risk/settings";
+import type { EntryContext, Instrument, Store, TradeRecord } from "@trading/core/core/types";
+import { tradesPayload } from "@trading/core/dashboard/server";
+import { EXIT_REASON_LABEL } from "@trading/core/engine/report";
+import { acquireEngineLock, engineLockKey, type EngineLock } from "@trading/core/engine/lock";
+import { pendingOrdersKey, resolveRequestsKey, restingTpKey } from "@trading/core/engine/orders";
+import { PAPER_SNAPSHOT_KEY } from "@trading/core/engine/engine";
+import { PaperBroker, type PaperSnapshot } from "@trading/core/execution/paper";
+import { fillPostExitMoves, openKvKey, TradeJournal, type OpenTradeInput } from "@trading/core/learning/journal";
+import { computeReflectionStats } from "@trading/core/learning/reflection";
+import { LearningService } from "@trading/core/learning/service";
+import { learnableTrades } from "@trading/core/learning/tuner";
+import { riskStateKey, RiskManager } from "@trading/core/risk/manager";
+import { riskLimitsKey } from "@trading/core/risk/settings";
 import { runSimulation } from "../src/simulation";
-import { MemoryStore } from "../src/storage/memory";
-import { SqliteStore } from "../src/storage/sqlite";
+import { MemoryStore } from "@trading/core/storage/memory";
+import { SqliteStore } from "@trading/core/storage/sqlite";
 import {
   executeWalletReset, freshPaperSnapshot, latestPaperReset, PAPER_EXIT_PLANS_KEY, PAPER_RESETS_KEY, PAPER_SNAPSHOT_KV_KEY, paperEngineRunning,
   performanceTrades, planWalletReset, readPaperResets, validateResetEquity, WALLET_RESET_KEYS, WalletResetError,
-} from "../src/paper/walletReset";
+} from "@trading/core/paper/walletReset";
 
 const NOW = Date.UTC(2026, 10, 20, 3, 0, 0);
 const DAY = 86_400_000;

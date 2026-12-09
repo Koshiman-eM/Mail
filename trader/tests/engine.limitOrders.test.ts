@@ -4,14 +4,14 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import type { Candle, Clock, Instrument, MarketDataFeed, Quote, ShadowTradeRecord, Signal, Strategy, StrategyContext, Timeframe } from "../src/core/types";
-import { readLimitStats } from "../src/engine/orders";
+import type { Candle, Clock, Instrument, MarketDataFeed, Quote, ShadowTradeRecord, Signal, Strategy, StrategyContext, Timeframe } from "@trading/core/core/types";
+import { readLimitStats } from "@trading/core/engine/orders";
 import { buildRuntime } from "../src/engine/setup";
 import type { BrokerSet } from "../src/execution/router";
-import { mulberry32, SyntheticFeed } from "../src/market/feeds/synthetic";
-import { MemoryStore } from "../src/storage/memory";
-import { scalpMicro } from "../src/strategies/scalpMicro";
-import { FakeLiveBroker } from "./helpers/fakeLiveBroker";
+import { mulberry32, SyntheticFeed } from "@trading/core/market/feeds/synthetic";
+import { MemoryStore } from "@trading/core/storage/memory";
+import { scalpMicro } from "@trading/core/strategies/scalpMicro";
+import { FakeLiveBroker } from "@trading/core/testing/fakeLiveBroker";
 
 const MIN = 60_000;
 const START = Date.UTC(2026, 0, 5);

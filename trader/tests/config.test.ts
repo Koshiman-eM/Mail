@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_OBSERVE_ONLY_STRATEGIES, DEFAULT_STRUCTURE_STRATEGIES, LIVE_CONFIRM_PHRASE, loadConfig, removedEnvWarnings, resolveMode } from "../src/appConfig";
-import { ALL_STRATEGIES } from "../src/strategies/registry";
-import { strategyIdListWarnings } from "../src/strategies/retired";
+import { ALL_STRATEGIES } from "@trading/core/strategies/registry";
+import { strategyIdListWarnings } from "@trading/core/strategies/retired";
 import { observeOnlyWarnings } from "@trading/core/strategies/observeOnly";
-import { D, floorToStep } from "../src/core/decimal";
-import { effectiveLimitTakeProfit, limitOrdersFromEnv } from "../src/engine/limitOrders";
+import { D, floorToStep } from "@trading/core/core/decimal";
+import { effectiveLimitTakeProfit, limitOrdersFromEnv } from "@trading/core/engine/limitOrders";
 
 describe("安全ガード: 実弾モード", () => {
   it("既定は paper", () => {

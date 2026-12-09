@@ -4,11 +4,11 @@
  * 実口座アダプターを加えるときは、そのコンストラクタで assertLive (src/execution/guard.ts) を呼び、
  * ここの live の分岐で liveBrokerSet (venue → アダプター) を返す
  */
-import type { AppConfig } from "../core/config";
-import type { Instrument } from "../core/types";
-import { createPaperBrokerSet, type BrokerDeps, type BrokerSet } from "./brokerSet";
+import type { AppConfig } from "@trading/core/core/config";
+import type { Instrument } from "@trading/core/core/types";
+import { createPaperBrokerSet, type BrokerDeps, type BrokerSet } from "@trading/core/execution/brokerSet";
 
-export type { BrokerDeps, BrokerSet } from "./brokerSet";
+export type { BrokerDeps, BrokerSet } from "@trading/core/execution/brokerSet";
 
 /**
  * live の発注先 (実口座アダプター) が無いことを知らせる文言 (起動を止めるときに出す)。

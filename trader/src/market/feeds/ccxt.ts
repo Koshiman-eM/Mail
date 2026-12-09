@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
-import type { Candle, Instrument, MarketDataFeed, OrderBook, Quote, Timeframe, TradePrint } from "../../core/types";
+import type { Candle, Instrument, MarketDataFeed, OrderBook, Quote, Timeframe, TradePrint } from "@trading/core/core/types";
 import { fetchBitbankCandles, type BitbankBoundary } from "./bitbankCandles";
-import { fileCandleRefreshIntervalMs } from "../fileCandles";
+import { fileCandleRefreshIntervalMs } from "@trading/core/market/fileCandles";
 
 /** ccxt の exchange のうち使う部分だけの型 (テストでモック可能) */
 export interface CcxtLike {

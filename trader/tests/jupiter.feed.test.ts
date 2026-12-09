@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { JupiterClient } from "../src/market/jupiter/client";
 import { GeckoTerminalClient } from "../src/market/jupiter/gecko";
 import { fallbackBps, JupiterFeed, jupiterInstrument, JUPITER_VENUE } from "../src/market/feeds/jupiter";
-import { MarketHub } from "../src/market/hub";
+import { MarketHub } from "@trading/core/market/hub";
 import { fakeClock } from "./fixtures/jupiter/mockFetch";
 import { BONK, createJupiterMock, DEFAULT_MOCK_TOKENS, MEMEA, priceAt, SOL } from "./helpers/jupiterMock";
 

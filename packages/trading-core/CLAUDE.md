@@ -61,18 +61,5 @@
 - `engine/fx.ts` の概算の為替表 (USD 基準) と USD の別名 (USDT・USDC)。
 
 ## 残っている課題 (フォローアップ)
-- **trader の再輸出の shim の削除** (codemod): 次の trader のファイルは `export * from "@trading/core/<path>"` の 1 行だけ。trader の import を `@trading/core/...` に書き換えてから消す。
-  - `src/core/`: ai, assetClasses, calendar, config, costs, decimal, fees, holdingCost, http, logger, short, sweep, types, util
-  - `src/indicators/`: microstructure, resample, series / `src/regime/detect` / `src/storage/`: index, memory, readonly, sqlite
-  - `src/structure/`: machine, mtf, perfectOrder, pivots, settings, types, wrap
-  - `src/strategies/`: common, labels, netEdge, registry, retired, scalp, scalpMicro, scalpPullback, scalpRebound, short
-  - `src/market/`: candles, fileCandles, hub, feeds/synthetic
-  - `src/backtest/`: engine, evaluate, metrics, synthetic, types
-  - `src/engine/`: backtestCommand, context, deadline, engine, feedCache, fx, learningHooks, limitOrders, lock, orders, positions, regimeReport, report, reversalExit, runtime, simulate, structureCompare, tempo, thesis
-  - `src/execution/`: brokerSet, guard, paper / `src/paper/walletReset` / `src/risk/`: manager, resumeRequest, settings
-  - `src/intel/`: aggregate, analyzer, assetTagger, planner, prompts, sentiment, service, sources/common, sources/econCalendar, sources/rss
-  - `src/learning/`: allocator, attribution, forecast, influence, journal, migration, newsCheck, prompts, reflection, reliability, service, shadow, stats, tuner
-  - `src/dashboard/`: page, server / `src/testing/runtime`
-  - `tests/helpers/`: fakeLiveBroker, reversalScenario, structureBars, validation
 - 取引時間外の決済: 閉まっている間は発注せず、開いたときに出す (いまは閉まっていても決済の注文を出す)。
 - 情報の分析の辞書・リスクオン指数のフック (上記)。

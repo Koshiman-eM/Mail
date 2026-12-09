@@ -9,11 +9,11 @@
 
 ### 共通コア (`packages/trading-core`)
 - 資産クラスによらない部分 (型・設定・リスク管理・エンジン・学習・バックテスト・ダッシュボードなど) は共通コア `@trading/core` (`../packages/trading-core/src/`) にある (FX・株式のボットと共有)。地図・不変条件は `packages/trading-core/CLAUDE.md`、FX・株式への移植は `packages/trading-core/docs/porting-guide.md`。
-- trader の `src/` の多くのファイル (`src/core/*`・`src/engine/engine.ts` など) は `export * from "@trading/core/<path>"` の 1 行の再輸出 (shim)。**中身を変えるときはコア側のファイルを直す** (コアの試験 `cd ../packages/trading-core && npm install && npm test` と trader の試験の両方を green に)。shim の一覧は `packages/trading-core/CLAUDE.md`。
+- trader のコードと試験は、コアのモジュールを `@trading/core/<path>` で直接 import する (例 `@trading/core/core/types`・`@trading/core/engine/engine`)。以前あった 1 行の再輸出のファイル (`src/core/*` など 105 個) は削除した。**コアの中身を変えるときはコア側のファイルを直す** (コアの試験 `cd ../packages/trading-core && npm install && npm test` と trader の試験の両方を green に)。本ファイルの `src/...` のパスのうち、下の「trader に残るもの」以外は `packages/trading-core/src/` の同じパスを指す。
 - trader に残るもの: `src/cli.ts`、設定 `src/appConfig.ts` (`defineAppConfig` で crypto・meme と VENUES / WATCHLIST / CCXT_* / JUPITER_* / GECKO_* / CRYPTOPANIC_TOKEN)、組み立て `src/engine/setup.ts` (`buildRuntime` → コアの `assembleRuntime`)、`src/execution/router.ts` (live は拒否)、`src/simulation.ts` (simulate の部品)、`src/intel/defaultSources.ts` と暗号資産の情報源 (coingecko・cryptopanic・fearGreed)、`src/market/feeds/{ccxt,bitbankCandles,jupiter,geckoHistory}.ts`、`src/market/jupiter/*`、`src/execution/jupiterFill.ts`、`src/engine/{jupiterWatch,fxRate}.ts`。
 - 資産クラスは `crypto`・`meme` を選んでいる (`src/appConfig.ts`。語彙は crypto / meme / fx / stock でクラス別の値はコアの `ASSET_CLASS_PROFILES`)。試験は `tests/setup.ts` で先に設定を読み込む。
 - 予想の Bonferroni のグループ数は `TRADER_FORECAST_LIVE_GROUPS` = 12 をエンジンに明示して固定している (`src/engine/setup.ts`)。
-- アプリのコードは decimal.js を直接 import しない (`@trading/core/core/decimal` 経由。コアの試験が検査する)。zod はコアの `z` (`src/core/config.ts` の再輸出) を使う。Jupiter の API の応答の解析 (`src/market/jupiter/` の parse・tokens・client・quote) だけは trader の zod を使う (コアのスキーマと合成しない)。
+- アプリのコードは decimal.js を直接 import しない (`@trading/core/core/decimal` 経由。コアの試験が検査する)。zod はコアの `z` (`@trading/core/core/config` の再輸出) を使う。Jupiter の API の応答の解析 (`src/market/jupiter/` の parse・tokens・client・quote) だけは trader の zod を使う (コアのスキーマと合成しない)。
 
 ## 2. コマンド
 - `npm install` / `npm test` / `npm run typecheck`

@@ -7,41 +7,41 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadConfig, removedEnvWarnings, type AppConfig } from "./appConfig";
-import type { Instrument, MarketDataFeed, Store, TradeRecord } from "./core/types";
-import { isLoopbackHost, startDashboard, type DashboardServer } from "./dashboard/server";
+import type { Instrument, MarketDataFeed, Store, TradeRecord } from "@trading/core/core/types";
+import { isLoopbackHost, startDashboard, type DashboardServer } from "@trading/core/dashboard/server";
 import {
   backtestSourceNames, backtestSourceSpec, formatBacktestRows, registerBacktestSource, runBacktestCommand, type BacktestRow, type BacktestSource,
   type BacktestSourceSpec,
-} from "./engine/backtestCommand";
-import { compareFootnotes, formatCompareRows, runStructureCompare } from "./engine/structureCompare";
-import { DEFAULT_REGIME_TIMEFRAMES, runRegimeCommand } from "./engine/regimeReport";
-import { createFxConverter, quoteCurrencyOfSymbol } from "./engine/fx";
+} from "@trading/core/engine/backtestCommand";
+import { compareFootnotes, formatCompareRows, runStructureCompare } from "@trading/core/engine/structureCompare";
+import { DEFAULT_REGIME_TIMEFRAMES, runRegimeCommand } from "@trading/core/engine/regimeReport";
+import { createFxConverter, quoteCurrencyOfSymbol } from "@trading/core/engine/fx";
 import {
   equityStats, EXIT_REASON_LABEL, exitFxRates, exitReasonCounts, fmtNum, fmtPct, fmtSigned, fmtTime, isSimulatedShortTrade, liveExecutableTrades,
   renderLearning, renderLimitStats, renderOrderTypeTable, renderReversalTable, renderSideTable, renderStrategyTable, renderTempoTable, renderThesisTable,
   summarizeByOrderType, summarizeBySide, summarizeByStrategy, summarizeByTempo, summarizeReversal, summarizeThesis,
-} from "./engine/report";
-import { readExitPlans } from "./engine/positions";
-import { activeThesisMs, formatThesisSettings, initialRiskPerUnit, thesisSettingsFromEnv } from "./engine/thesis";
-import { formatReversalSettings, reversalSettingsFromEnv } from "./engine/reversalExit";
+} from "@trading/core/engine/report";
+import { readExitPlans } from "@trading/core/engine/positions";
+import { activeThesisMs, formatThesisSettings, initialRiskPerUnit, thesisSettingsFromEnv } from "@trading/core/engine/thesis";
+import { formatReversalSettings, reversalSettingsFromEnv } from "@trading/core/engine/reversalExit";
 import { breakevenEnabled, breakevenSettingsFromEnv, formatBreakevenSettings } from "@trading/core/engine/breakeven";
 import { formatRTrailSettings, rTrailEnabled, rTrailSettingsFromEnv } from "@trading/core/engine/rTrail";
-import { D } from "./core/decimal";
+import { D } from "@trading/core/core/decimal";
 import {
   peekResolveRequests, PendingOrders, readLimitStats, requestResolve, RestingTakeProfits, type PendingOrder, type ResolveRequest,
-} from "./engine/orders";
-import { acquireEngineLock, releaseEngineLock, startEngineLockHeartbeat, type LockOwner } from "./engine/lock";
+} from "@trading/core/engine/orders";
+import { acquireEngineLock, releaseEngineLock, startEngineLockHeartbeat, type LockOwner } from "@trading/core/engine/lock";
 import {
   assertLiveSupported, buildRuntime, effectiveVenues, isRemovedVenue, parseWatchlist, resolveDbPath, syntheticDbSwitchWarning, type Runtime,
 } from "./engine/setup";
-import { effectiveLimitTakeProfit, limitOrdersFromEnv } from "./engine/limitOrders";
+import { effectiveLimitTakeProfit, limitOrdersFromEnv } from "@trading/core/engine/limitOrders";
 import { formatSimulationReport, runSimulation } from "./simulation";
-import { formatTempoLine, TempoController, tempoSeedTimestamps, tempoStatusView } from "./engine/tempo";
-import { IntelService } from "./intel/service";
+import { formatTempoLine, TempoController, tempoSeedTimestamps, tempoStatusView } from "@trading/core/engine/tempo";
+import { IntelService } from "@trading/core/intel/service";
 import { createDefaultSources } from "./intel/defaultSources";
-import type { IntelSource } from "./intel/sources/common";
-import { TradeJournal } from "./learning/journal";
-import { LearningService } from "./learning/service";
+import type { IntelSource } from "@trading/core/intel/sources/common";
+import { TradeJournal } from "@trading/core/learning/journal";
+import { LearningService } from "@trading/core/learning/service";
 import { CcxtFeed, ccxtExchangeIds } from "./market/feeds/ccxt";
 import { BACKTEST_COST_MODELS, describeInstrumentCosts, JUPITER_BACKTEST_ASSUMED_LIQUIDITY_USD, jupiterCostInstrument, type BacktestCostModel } from "./engine/backtestCosts";
 import {
@@ -55,21 +55,21 @@ import { runJupiterCheck } from "./market/jupiter/check";
 import { GeckoTerminalClient } from "./market/jupiter/gecko";
 import { formatJupiterSettings, jupiterSettingsFromEnv, resolveFixedTokens } from "./engine/jupiterWatch";
 import { UsdJpyRateSource } from "./engine/fxRate";
-import { RiskManager } from "./risk/manager";
-import { requestResume } from "./risk/resumeRequest";
-import { riskOverrideLines } from "./risk/settings";
-import { createStore } from "./storage";
-import { ReadOnlyOverlayStore } from "./storage/readonly";
-import { ALL_STRATEGIES, configuredStrategies, getStrategy, managesOwnExit } from "./strategies/registry";
-import { structureSettingsFromEnv } from "./structure/settings";
-import { TIMEFRAME_MS, type ExitReason, type Timeframe } from "./core/types";
-import { horizonLabel, strategyLabel, strategyLabelWithId } from "./strategies/labels";
+import { RiskManager } from "@trading/core/risk/manager";
+import { requestResume } from "@trading/core/risk/resumeRequest";
+import { riskOverrideLines } from "@trading/core/risk/settings";
+import { createStore } from "@trading/core/storage/index";
+import { ReadOnlyOverlayStore } from "@trading/core/storage/readonly";
+import { ALL_STRATEGIES, configuredStrategies, getStrategy, managesOwnExit } from "@trading/core/strategies/registry";
+import { structureSettingsFromEnv } from "@trading/core/structure/settings";
+import { TIMEFRAME_MS, type ExitReason, type Timeframe } from "@trading/core/core/types";
+import { horizonLabel, strategyLabel, strategyLabelWithId } from "@trading/core/strategies/labels";
 import { formatObserveOnly, observeOnlyScope, observeOnlyWarnings, parseObserveOnly } from "@trading/core/strategies/observeOnly";
 import {
   assertPaperOnly, equitySinceReset, executeWalletReset, formatWalletResetPlan, isDbBusyError, latestPaperReset, paperEngineRunning, performanceTrades,
   planWalletReset, validateResetEquity, WalletResetError,
-} from "./paper/walletReset";
-import { isLearningExcludedTrade } from "./core/types";
+} from "@trading/core/paper/walletReset";
+import { isLearningExcludedTrade } from "@trading/core/core/types";
 
 // ───────── 引数解析 ─────────
 

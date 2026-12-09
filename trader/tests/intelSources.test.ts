@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseCoinGeckoTrending } from "../src/intel/sources/coingecko";
 import { createCryptoPanicSource, parseCryptoPanic, votesToSentiment } from "../src/intel/sources/cryptopanic";
-import { econEventsToItems, parseEconEvents } from "../src/intel/sources/econCalendar";
+import { econEventsToItems, parseEconEvents } from "@trading/core/intel/sources/econCalendar";
 import { parseFearGreed } from "../src/intel/sources/fearGreed";
-import { createRssSource, parseFeed, resolveFeedUrls, rssSourceId, DEFAULT_RSS_FEEDS } from "../src/intel/sources/rss";
+import { createRssSource, parseFeed, resolveFeedUrls, rssSourceId, DEFAULT_RSS_FEEDS } from "@trading/core/intel/sources/rss";
 
 const fx = (n: string) => readFileSync(new URL(`./fixtures/intel/${n}`, import.meta.url), "utf8");
 const fj = (n: string) => JSON.parse(fx(n));

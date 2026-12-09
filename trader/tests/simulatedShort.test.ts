@@ -7,26 +7,26 @@
  */
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import { canShort, isSimulatedShort, simulatedShortEligible, withSimulatedShort } from "../src/core/short";
+import { canShort, isSimulatedShort, simulatedShortEligible, withSimulatedShort } from "@trading/core/core/short";
 import type {
   Clock, Instrument, IntelBias, MarketView, RegimeFeatures, Signal, Strategy, StrategyContext, TradeRecord,
-} from "../src/core/types";
+} from "@trading/core/core/types";
 import { buildReportText } from "../src/cli";
-import { tradesPayload } from "../src/dashboard/server";
-import { emptyBrief } from "../src/engine/context";
-import { renderSideTable, summarizeBySide } from "../src/engine/report";
+import { tradesPayload } from "@trading/core/dashboard/server";
+import { emptyBrief } from "@trading/core/engine/context";
+import { renderSideTable, summarizeBySide } from "@trading/core/engine/report";
 import { buildRuntime } from "../src/engine/setup";
-import { PaperBroker } from "../src/execution/paper";
+import { PaperBroker } from "@trading/core/execution/paper";
 import type { BrokerSet } from "../src/execution/router";
-import { buildBaselinePlan, mergeAiPlan } from "../src/intel/planner";
-import { armKey, armKeyOf, armStateKey, StrategyAllocator } from "../src/learning/allocator";
-import { summarizeShadowTrades } from "../src/learning/shadow";
-import { learnableTrades } from "../src/learning/tuner";
-import { mulberry32, SyntheticFeed } from "../src/market/feeds/synthetic";
-import { RiskManager } from "../src/risk/manager";
-import { MemoryStore } from "../src/storage/memory";
-import { buildEntrySignal } from "../src/strategies/common";
-import { FakeLiveBroker } from "./helpers/fakeLiveBroker";
+import { buildBaselinePlan, mergeAiPlan } from "@trading/core/intel/planner";
+import { armKey, armKeyOf, armStateKey, StrategyAllocator } from "@trading/core/learning/allocator";
+import { summarizeShadowTrades } from "@trading/core/learning/shadow";
+import { learnableTrades } from "@trading/core/learning/tuner";
+import { mulberry32, SyntheticFeed } from "@trading/core/market/feeds/synthetic";
+import { RiskManager } from "@trading/core/risk/manager";
+import { MemoryStore } from "@trading/core/storage/memory";
+import { buildEntrySignal } from "@trading/core/strategies/common";
+import { FakeLiveBroker } from "@trading/core/testing/fakeLiveBroker";
 
 const DEFAULT_RISK = loadConfig({}).risk;
 

@@ -1,11 +1,11 @@
 /** エンジン統合: 無効化された腕の計画・探索・仮想トレード、direction_bias の答え合わせ (合成データ + 仮想時計 + MemoryStore、オフライン) */
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import type { AssetClass, Clock, RegimeLabel, Signal, Strategy, StrategyContext } from "../src/core/types";
-import { emptyBrief } from "../src/engine/context";
+import type { AssetClass, Clock, RegimeLabel, Signal, Strategy, StrategyContext } from "@trading/core/core/types";
+import { emptyBrief } from "@trading/core/engine/context";
 import { buildRuntime, type RuntimeOptions } from "../src/engine/setup";
-import { armKey, armStateKey } from "../src/learning/allocator";
-import { MemoryStore } from "../src/storage/memory";
+import { armKey, armStateKey } from "@trading/core/learning/allocator";
+import { MemoryStore } from "@trading/core/storage/memory";
 
 const MIN = 60_000;
 const START = Date.UTC(2026, 0, 5);

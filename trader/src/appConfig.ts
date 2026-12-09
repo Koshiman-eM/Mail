@@ -3,9 +3,9 @@
  * (取引先 VENUES・監視銘柄 WATCHLIST・ccxt・Jupiter・GeckoTerminal・CryptoPanic) を足す。
  * 使う資産クラスは crypto・meme。実弾の二重ロック・リスク上限などのコアの環境変数はここで定義しない (再定義すると例外)。
  */
-import { defineAppConfig, envHelpers, type AppConfig as CoreAppConfig, type CoreEnv } from "./core/config";
+import { defineAppConfig, envHelpers, type AppConfig as CoreAppConfig, type CoreEnv } from "@trading/core/core/config";
 
-export * from "./core/config";
+export * from "@trading/core/core/config";
 
 const { bool, checkedNum, optRanged, ranged, str } = envHelpers;
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createFxConverter, fxApproxReason } from "../src/engine/fx";
+import { createFxConverter, fxApproxReason } from "@trading/core/engine/fx";
 import { FX_USDJPY_KV_KEY, parseFrankfurter, UsdJpyRateSource } from "../src/engine/fxRate";
-import { MemoryStore } from "../src/storage/memory";
+import { MemoryStore } from "@trading/core/storage/memory";
 import { createMockFetch, fakeClock } from "./fixtures/jupiter/mockFetch";
 
 const T0 = Date.UTC(2026, 10, 20, 9, 0, 0);

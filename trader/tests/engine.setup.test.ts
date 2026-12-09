@@ -1,21 +1,21 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import type { Candle } from "../src/core/types";
-import { createParamValidator, createPriceAt } from "../src/engine/learningHooks";
+import type { Candle } from "@trading/core/core/types";
+import { createParamValidator, createPriceAt } from "@trading/core/engine/learningHooks";
 import {
   assertLiveSupported, buildRuntime, effectiveVenues, hubTimeframesFor, parseVenues, parseWatchlist, resolveDbPath, syntheticDbPath,
 } from "../src/engine/setup";
 import { LIVE_UNSUPPORTED_MESSAGE } from "../src/execution/router";
 import { assertSimulationDb } from "../src/simulation";
-import { DEFAULT_REVERSAL_SETTINGS, type ReversalSettings } from "../src/engine/reversalExit";
-import { ClosedCandleCacheFeed } from "../src/engine/feedCache";
+import { DEFAULT_REVERSAL_SETTINGS, type ReversalSettings } from "@trading/core/engine/reversalExit";
+import { ClosedCandleCacheFeed } from "@trading/core/engine/feedCache";
 import { CcxtFeed, PRECISION, type CcxtLike } from "../src/market/feeds/ccxt";
-import { PaperBroker } from "../src/execution/paper";
-import { MarketHub } from "../src/market/hub";
-import { MemoryStore } from "../src/storage/memory";
-import { ALL_STRATEGIES, getStrategy } from "../src/strategies/registry";
-import { generateCandles, syntheticInstrument } from "../src/backtest/synthetic";
+import { PaperBroker } from "@trading/core/execution/paper";
+import { MarketHub } from "@trading/core/market/hub";
+import { MemoryStore } from "@trading/core/storage/memory";
+import { ALL_STRATEGIES, getStrategy } from "@trading/core/strategies/registry";
+import { generateCandles, syntheticInstrument } from "@trading/core/backtest/synthetic";
 
 /** 転換で決済を無効にした設定 (従来どおり) */
 const REVERSAL_DISABLED: Readonly<ReversalSettings> = { ...DEFAULT_REVERSAL_SETTINGS, enabled: false };

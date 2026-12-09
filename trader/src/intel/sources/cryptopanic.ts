@@ -1,6 +1,6 @@
-import type { IntelItem } from "../../core/types";
-import { tagAssets } from "../assetTagger";
-import { clamp, defaultFetchJson, intelId, num, stripHtml, type FetchJsonFn, type IntelSource } from "./common";
+import type { IntelItem } from "@trading/core/core/types";
+import { tagAssets } from "@trading/core/intel/assetTagger";
+import { clamp, defaultFetchJson, intelId, num, stripHtml, type FetchJsonFn, type IntelSource } from "@trading/core/intel/sources/common";
 
 export const CRYPTOPANIC_SOURCE = "cryptopanic";
 

@@ -15,8 +15,8 @@
  * - ページング: before_timestamp に前のページの最古の足の時刻 (秒) を入れてさかのぼる。境界の足が重複しても ts で除く
  *   (before_timestamp が含む・含まないのどちらでも壊れない)。
  */
-import { HttpError } from "../../core/http";
-import { TIMEFRAME_MS, type Candle, type Timeframe } from "../../core/types";
+import { HttpError } from "@trading/core/core/http";
+import { TIMEFRAME_MS, type Candle, type Timeframe } from "@trading/core/core/types";
 import { buildQuery, limitedGetJson, TokenBucket, type HttpJsonClientOptions } from "./client";
 import { isRecord, JupiterShapeError, toFiniteNumber, toStr } from "./parse";
 

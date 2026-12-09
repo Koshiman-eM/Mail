@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { D } from "../src/core/decimal";
-import type { Quote } from "../src/core/types";
+import { D } from "@trading/core/core/decimal";
+import type { Quote } from "@trading/core/core/types";
 import { createJupiterFillPricer } from "../src/execution/jupiterFill";
-import { PaperBroker } from "../src/execution/paper";
+import { PaperBroker } from "@trading/core/execution/paper";
 import { fallbackSettingsFor, jupiterInstrument } from "../src/market/feeds/jupiter";
 import { JupiterClient } from "../src/market/jupiter/client";
 import { estimateFillFallback, JupiterSwapQuoteProvider } from "../src/market/jupiter/quote";

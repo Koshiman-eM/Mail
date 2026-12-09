@@ -1,12 +1,12 @@
 /** エンジン統合: 見送ったシグナルの仮想トレードと、ニュースと値動きの答え合わせ (合成データ + 仮想時計 + MemoryStore、オフライン) */
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import type { AssetClass, Clock, IntelItem, Signal, Strategy, StrategyContext } from "../src/core/types";
+import type { AssetClass, Clock, IntelItem, Signal, Strategy, StrategyContext } from "@trading/core/core/types";
 import { buildRuntime, type RuntimeOptions } from "../src/engine/setup";
 import { buildReportText } from "../src/cli";
-import { shadowOpenKey } from "../src/learning/shadow";
-import { mulberry32 } from "../src/market/feeds/synthetic";
-import { MemoryStore } from "../src/storage/memory";
+import { shadowOpenKey } from "@trading/core/learning/shadow";
+import { mulberry32 } from "@trading/core/market/feeds/synthetic";
+import { MemoryStore } from "@trading/core/storage/memory";
 
 const MIN = 60_000;
 const HOUR = 3_600_000;

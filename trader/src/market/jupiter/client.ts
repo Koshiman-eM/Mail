@@ -12,8 +12,8 @@
  * - fetch は注入できる (テストは完全オフライン)。
  */
 import type { z } from "zod";
-import { fetchWithRetry, HttpError, redactSecrets } from "../../core/http";
-import { defaultSleep } from "../../core/util";
+import { fetchWithRetry, HttpError, redactSecrets } from "@trading/core/core/http";
+import { defaultSleep } from "@trading/core/core/util";
 import { issuesOf, JupiterShapeError } from "./parse";
 
 export const JUPITER_BASE_URL = "https://api.jup.ag";

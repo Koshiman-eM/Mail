@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { parseBacktestArgs, main } from "../src/cli";
-import { fetchCandlesPaged, runBacktestCommand } from "../src/engine/backtestCommand";
+import { fetchCandlesPaged, runBacktestCommand } from "@trading/core/engine/backtestCommand";
 import { GeckoHistoryFeed } from "../src/market/feeds/geckoHistory";
 import { jupiterInstrument } from "../src/market/feeds/jupiter";
 import { GeckoTerminalClient } from "../src/market/jupiter/gecko";
-import { scalpPullback } from "../src/strategies/scalpPullback";
+import { scalpPullback } from "@trading/core/strategies/scalpPullback";
 import { createMockFetch, fakeClock } from "./fixtures/jupiter/mockFetch";
 import { BONK, createJupiterMock, poolOf } from "./helpers/jupiterMock";
 

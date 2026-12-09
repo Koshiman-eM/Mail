@@ -1,11 +1,11 @@
 /** 見送り理由の実例 (samples): 集計キーは # のまま、数字入りの元の文字列を skip_summary に載せる */
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import type { Clock, Signal, Strategy, StrategyContext } from "../src/core/types";
+import type { Clock, Signal, Strategy, StrategyContext } from "@trading/core/core/types";
 import { buildRuntime } from "../src/engine/setup";
-import { mulberry32 } from "../src/market/feeds/synthetic";
-import { MemoryStore } from "../src/storage/memory";
-import { routeDashboard, type DashboardDeps } from "../src/dashboard/server";
+import { mulberry32 } from "@trading/core/market/feeds/synthetic";
+import { MemoryStore } from "@trading/core/storage/memory";
+import { routeDashboard, type DashboardDeps } from "@trading/core/dashboard/server";
 
 const MIN = 60_000;
 const START = Date.UTC(2026, 0, 5);

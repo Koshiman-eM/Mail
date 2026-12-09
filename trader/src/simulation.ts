@@ -6,10 +6,10 @@ import { loadConfig, type AppConfig } from "./appConfig";
 import {
   assertSimulationDb as coreAssertSimulationDb, runSimulation as coreRunSimulation,
   type SimulationOptions, type SimulationRuntimeFactory,
-} from "./engine/simulate";
+} from "@trading/core/engine/simulate";
 import { buildRuntime, syntheticDbPath, type Runtime } from "./engine/setup";
 
-export * from "./engine/simulate";
+export * from "@trading/core/engine/simulate";
 
 /** trader の simulate の部品 */
 const TRADER_SIMULATION_FACTORY: SimulationRuntimeFactory = {

@@ -4,16 +4,16 @@
  */
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import { D } from "../src/core/decimal";
-import type { AssetClass, Quote, Signal, Strategy, StrategyContext } from "../src/core/types";
+import { D } from "@trading/core/core/decimal";
+import type { AssetClass, Quote, Signal, Strategy, StrategyContext } from "@trading/core/core/types";
 import { createJupiterFillPricer, ENTRY_QUOTE_UNAVAILABLE_REASON, jupiterEntryQuoteCost } from "../src/execution/jupiterFill";
 import { buildRuntime } from "../src/engine/setup";
-import { mulberry32 } from "../src/market/feeds/synthetic";
+import { mulberry32 } from "@trading/core/market/feeds/synthetic";
 import { fallbackSettingsFor, jupiterInstrument } from "../src/market/feeds/jupiter";
 import { JupiterClient } from "../src/market/jupiter/client";
 import { GeckoTerminalClient } from "../src/market/jupiter/gecko";
 import { JupiterSwapQuoteProvider } from "../src/market/jupiter/quote";
-import { MemoryStore } from "../src/storage/memory";
+import { MemoryStore } from "@trading/core/storage/memory";
 import { fakeClock } from "./fixtures/jupiter/mockFetch";
 import { BONK, createJupiterMock, DEFAULT_MOCK_TOKENS, priceAt, SOL, type MockToken } from "./helpers/jupiterMock";
 

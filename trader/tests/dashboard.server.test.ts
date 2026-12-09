@@ -1,15 +1,15 @@
 import { request } from "node:http";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import type { IntelItem, Signal, Strategy, StrategyContext } from "../src/core/types";
+import type { IntelItem, Signal, Strategy, StrategyContext } from "@trading/core/core/types";
 import {
   createDashboardHandler, dashboardAllowedHosts, isAllowedHost, parseLimit, routeDashboard, startDashboard, withDashboardCaches, type DashboardDeps,
-} from "../src/dashboard/server";
-import { briefHeadlines } from "../src/engine/engine";
+} from "@trading/core/dashboard/server";
+import { briefHeadlines } from "@trading/core/engine/engine";
 import { buildRuntime } from "../src/engine/setup";
-import { mulberry32 } from "../src/market/feeds/synthetic";
-import type { LearningService } from "../src/learning/service";
-import { MemoryStore } from "../src/storage/memory";
+import { mulberry32 } from "@trading/core/market/feeds/synthetic";
+import type { LearningService } from "@trading/core/learning/service";
+import { MemoryStore } from "@trading/core/storage/memory";
 
 const START = Date.UTC(2026, 0, 5);
 const MIN = 60_000;

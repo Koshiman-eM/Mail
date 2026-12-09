@@ -3,18 +3,18 @@
  * 再起動時の復元の時刻の選び方。すべて合成データ (オフライン)
  */
 import { describe, expect, it } from "vitest";
-import { runBacktest } from "../src/backtest/engine";
-import { syntheticInstrument } from "../src/backtest/synthetic";
+import { runBacktest } from "@trading/core/backtest/engine";
+import { syntheticInstrument } from "@trading/core/backtest/synthetic";
 import { buildReportText, tempoStatusLine } from "../src/cli";
 import { loadConfig } from "../src/appConfig";
-import type { Candle, Signal, Strategy, StrategyContext, TradeRecord } from "../src/core/types";
-import { runBacktestCommand } from "../src/engine/backtestCommand";
-import { renderTempoTable, summarizeByTempo, tempoClassOf } from "../src/engine/report";
+import type { Candle, Signal, Strategy, StrategyContext, TradeRecord } from "@trading/core/core/types";
+import { runBacktestCommand } from "@trading/core/engine/backtestCommand";
+import { renderTempoTable, summarizeByTempo, tempoClassOf } from "@trading/core/engine/report";
 import {
   clampMaxHoldMs, formatTempoLine, isHoldLimitedHorizon, TempoController, tempoSeedTimestamps, tempoStatusView,
-} from "../src/engine/tempo";
-import { MemoryStore } from "../src/storage/memory";
-import { getStrategy } from "../src/strategies/registry";
+} from "@trading/core/engine/tempo";
+import { MemoryStore } from "@trading/core/storage/memory";
+import { getStrategy } from "@trading/core/strategies/registry";
 
 const M = 60_000;
 const T0 = Date.UTC(2024, 0, 1);

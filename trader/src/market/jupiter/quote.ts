@@ -16,8 +16,8 @@
  * - 見積もりが取れないときの代わり: 固定の bps + 規模と流動性による影響 (定数積の AMM の近似: 影響 ≈ 2 × 金額 / 流動性)。
  */
 import { z } from "zod";
-import { D, Decimal } from "../../core/decimal";
-import type { Side } from "../../core/types";
+import { D, Decimal } from "@trading/core/core/decimal";
+import type { Side } from "@trading/core/core/types";
 import type { JupiterClient } from "./client";
 import { isRecord, issuesOf, JupiterShapeError, looseNum, looseStr, toAtomicString } from "./parse";
 

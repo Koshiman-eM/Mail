@@ -2,30 +2,30 @@
 import { existsSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { TRADER_ASSET_CLASSES, type AppConfig } from "../appConfig";
-import { ASSET_CLASSES as ALL_ASSET_CLASSES } from "../core/assetClasses";
-import { createLogger, type Logger } from "../core/logger";
-import { systemClock, type AssetClass, type Clock, type Instrument, type MarketDataFeed, type Quote, type Side, type Store, type Timeframe, type TradingMode } from "../core/types";
+import { ASSET_CLASSES as ALL_ASSET_CLASSES } from "@trading/core/core/assetClasses";
+import { createLogger, type Logger } from "@trading/core/core/logger";
+import { systemClock, type AssetClass, type Clock, type Instrument, type MarketDataFeed, type Quote, type Side, type Store, type Timeframe, type TradingMode } from "@trading/core/core/types";
 import { createBrokers, LIVE_UNSUPPORTED_MESSAGE } from "../execution/router";
 import { createJupiterFillPricer, jupiterEntryQuoteCost } from "../execution/jupiterFill";
-import type { PaperSnapshot } from "../execution/paper";
-import { TradeJournal } from "../learning/journal";
+import type { PaperSnapshot } from "@trading/core/execution/paper";
+import { TradeJournal } from "@trading/core/learning/journal";
 import { JupiterFeed, JUPITER_VENUE, type JupiterTokenSpec } from "../market/feeds/jupiter";
 import { JupiterClient } from "../market/jupiter/client";
 import { GeckoTerminalClient } from "../market/jupiter/gecko";
 import { JupiterSwapQuoteProvider } from "../market/jupiter/quote";
 import { createDefaultSources } from "../intel/defaultSources";
 import { CcxtFeed } from "../market/feeds/ccxt";
-import { SyntheticFeed } from "../market/feeds/synthetic";
-import { createStore } from "../storage";
-import { PAPER_SNAPSHOT_KEY, type PeriodicTask, type TradingEngine } from "./engine";
+import { SyntheticFeed } from "@trading/core/market/feeds/synthetic";
+import { createStore } from "@trading/core/storage/index";
+import { PAPER_SNAPSHOT_KEY, type PeriodicTask, type TradingEngine } from "@trading/core/engine/engine";
 import { FX_RATE_REFRESH_MS, UsdJpyRateSource } from "./fxRate";
 import { JupiterWatchManager, jupiterSettingsFromEnv, resolveFixedTokens, type JupiterSettings } from "./jupiterWatch";
-import { ClosedCandleCacheFeed } from "./feedCache";
-import { FORECAST_ASSET_CLASS_COUNT } from "../learning/forecast";
-import { assembleRuntime, type AssembleOptions, type Runtime as CoreRuntime } from "./runtime";
+import { ClosedCandleCacheFeed } from "@trading/core/engine/feedCache";
+import { FORECAST_ASSET_CLASS_COUNT } from "@trading/core/learning/forecast";
+import { assembleRuntime, type AssembleOptions, type Runtime as CoreRuntime } from "@trading/core/engine/runtime";
 
 /** hub の時間足 (コアの src/engine/runtime.ts。従来の import 先のために再輸出) */
-export { hubTimeframesFor } from "./runtime";
+export { hubTimeframesFor } from "@trading/core/engine/runtime";
 
 /** WATCHLIST で使える資産クラス (このアプリが使うクラス: crypto・meme) */
 const ASSET_CLASSES: readonly AssetClass[] = TRADER_ASSET_CLASSES;

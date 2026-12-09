@@ -16,15 +16,15 @@
  * - エントリー前のコストの確認 (entryCost): エンジンが RiskManager の承認後・発注前に、承認された数量・向きで同じ見積もりを取り
  *   (キャッシュに入るので、直後の約定は API を呼ばずにそれを使う)、往復コストで期待値をもう一度確かめる (setup.ts の entryQuoteCost)。
  */
-import { D, type Decimal } from "../core/decimal";
-import type { EntryQuoteCost } from "../engine/engine";
-import type { Instrument, Quote } from "../core/types";
+import { D, type Decimal } from "@trading/core/core/decimal";
+import type { EntryQuoteCost } from "@trading/core/engine/engine";
+import type { Instrument, Quote } from "@trading/core/core/types";
 import { USDC_MINT } from "../market/jupiter/discovery";
 import {
   buildQuoteRequest, DEFAULT_FALLBACK_SLIPPAGE, estimateFill, estimateFillFallback, type FallbackSlippageSettings, type FillContext,
   type FillEstimate, type QuoteProvider, type SwapQuote,
 } from "../market/jupiter/quote";
-import type { MarketPricer } from "./paper";
+import type { MarketPricer } from "@trading/core/execution/paper";
 
 const JUPITER_QUOTE_CACHE_MS = 15_000;
 const JUPITER_QUOTE_TIMEOUT_MS = 4_000;

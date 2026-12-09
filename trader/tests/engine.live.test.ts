@@ -4,17 +4,17 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/appConfig";
-import type { Candle, Clock, Instrument, MarketDataFeed, Quote, Signal, Strategy, StrategyContext, Timeframe } from "../src/core/types";
+import type { Candle, Clock, Instrument, MarketDataFeed, Quote, Signal, Strategy, StrategyContext, Timeframe } from "@trading/core/core/types";
 import { requestOrderResolve } from "../src/cli";
 import { buildRuntime, type RuntimeOptions } from "../src/engine/setup";
-import { requestResolve } from "../src/engine/orders";
+import { requestResolve } from "@trading/core/engine/orders";
 import type { BrokerSet } from "../src/execution/router";
-import { TradeJournal } from "../src/learning/journal";
-import { annualToSecSigma, defaultSyntheticSpecs, mulberry32, SyntheticFeed } from "../src/market/feeds/synthetic";
-import { RiskManager } from "../src/risk/manager";
-import { peekResumeRequest, requestResume } from "../src/risk/resumeRequest";
-import { MemoryStore } from "../src/storage/memory";
-import { FakeLiveBroker } from "./helpers/fakeLiveBroker";
+import { TradeJournal } from "@trading/core/learning/journal";
+import { annualToSecSigma, defaultSyntheticSpecs, mulberry32, SyntheticFeed } from "@trading/core/market/feeds/synthetic";
+import { RiskManager } from "@trading/core/risk/manager";
+import { peekResumeRequest, requestResume } from "@trading/core/risk/resumeRequest";
+import { MemoryStore } from "@trading/core/storage/memory";
+import { FakeLiveBroker } from "@trading/core/testing/fakeLiveBroker";
 
 const MIN = 60_000;
 const START = Date.UTC(2026, 0, 5);

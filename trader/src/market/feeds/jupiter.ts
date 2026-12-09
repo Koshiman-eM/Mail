@@ -30,8 +30,8 @@
  * short_breakout (1h) は Strategy.needsVolume = true で、出来高が分かるまで (足の確定から 10 分まで) エンジンが同じ足の評価を
  * 次のティックに持ち越す (評価済みにしない)。分かった時点で 1 回だけ評価し、10 分を過ぎても不明なら従来どおり入らない。
  */
-import { redactedErrMsg } from "../../core/http";
-import { TIMEFRAME_MS, type AssetClass, type Candle, type Instrument, type MarketDataFeed, type Quote, type Timeframe } from "../../core/types";
+import { redactedErrMsg } from "@trading/core/core/http";
+import { TIMEFRAME_MS, type AssetClass, type Candle, type Instrument, type MarketDataFeed, type Quote, type Timeframe } from "@trading/core/core/types";
 import { resamplePolled, PolledCandleStore, type PolledCandle } from "../jupiter/candles";
 import type { JupiterClient } from "../jupiter/client";
 import type { GeckoTerminalClient } from "../jupiter/gecko";

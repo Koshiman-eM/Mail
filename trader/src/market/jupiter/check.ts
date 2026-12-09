@@ -8,7 +8,7 @@
  * - キーは表示しない (hasApiKey の有無だけ)。失敗のエラー文は伏せ字にしてから表示する。
  * - 公式資料と未照合の前提は JUPITER_UNVERIFIED_ITEMS として最後に表示する。
  */
-import { redactedErrMsg } from "../../core/http";
+import { redactedErrMsg } from "@trading/core/core/http";
 import type { JupiterClient } from "./client";
 import { DEFAULT_MEME_TOKENS, MAJOR_TOKENS, normalizeTokenSymbol, SOL_MINT, USDC_MINT, type KnownToken } from "./discovery";
 import type { GeckoTerminalClient } from "./gecko";
